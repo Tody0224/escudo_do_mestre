@@ -19,6 +19,8 @@ function cancelAllInlineForms(skipRender = false) {
   state.openAddTestPoiId = null;
   state.editingTestId = null;
   state.openAddItemPoiId = null;
+  state.openAddItemTestId = null;
+  state.openLinkItemTestId = null;
   state.editingItemId = null;
   if (!skipRender) {
     renderWorkspace();
@@ -36,6 +38,8 @@ function toggleEditPoi(poiId) {
   const next = state.editingPoiId === poiId ? null : poiId;
   cancelAllInlineForms(true);
   state.editingPoiId = next;
+  const poi = state.pois.find((p) => p.id === poiId);
+  if (poi) state.activePoiByStep[poi.step_id] = poi.id;
   renderWorkspace();
 }
 
@@ -57,6 +61,20 @@ function toggleAddItemInPoi(poiId) {
   const next = state.openAddItemPoiId === poiId ? null : poiId;
   cancelAllInlineForms(true);
   state.openAddItemPoiId = next;
+  renderWorkspace();
+}
+
+function toggleAddItemFromTest(testId) {
+  const next = state.openAddItemTestId === testId ? null : testId;
+  cancelAllInlineForms(true);
+  state.openAddItemTestId = next;
+  renderWorkspace();
+}
+
+function toggleLinkItemToTest(testId) {
+  const next = state.openLinkItemTestId === testId ? null : testId;
+  cancelAllInlineForms(true);
+  state.openLinkItemTestId = next;
   renderWorkspace();
 }
 
@@ -181,13 +199,14 @@ async function addPoi(stepId) {
   const title = $(`poiTitle_${formKey}`).value.trim();
   if (!scene || !title) return;
 
-  await api("/api/pois", "POST", {
+  const result = await api("/api/pois", "POST", {
     scene_id: scene.id,
     step_id: stepId,
     poi_type: $(`poiType_${formKey}`).value,
     title,
     info: $(`poiInfo_${formKey}`).value.trim()
   });
+  if (result && result.id) state.activePoiByStep[stepId] = result.id;
   state.openAddPoiStepId = null;
   await loadAllData();
 }
@@ -261,9 +280,11 @@ async function saveTest(testId) {
   await loadAllData();
 }
 
-async function addItemToPoi(poiId) {
+async function addItemToPoi(poiId, testId = null) {
   const scene = getActiveScene();
-  const formKey = `new_${poiId}`;
+  const formKey = testId
+    ? `new_${poiId}_test_${testId}`
+    : `new_${poiId}_direct`;
   const name = $(`poiItemName_${formKey}`).value.trim();
   if (!scene || !name) return;
 
@@ -273,9 +294,38 @@ async function addItemToPoi(poiId) {
     name,
     category: $(`poiItemCat_${formKey}`).value,
     description: $(`poiItemDesc_${formKey}`).value.trim(),
+    test_ids: testId ? [testId] : [],
     collected: 0
   });
   state.openAddItemPoiId = null;
+  state.openAddItemTestId = null;
+  await loadAllData();
+}
+
+async function linkItemToTestFromForm(testId) {
+  const itemId = Number($(`itemTestLink_${testId}`).value);
+  if (!itemId) {
+    throw new Error("Selecione um item ou uma pista para associar.");
+  }
+  await linkItemToTest(itemId, testId);
+}
+
+async function linkItemToTest(itemId, testId) {
+  const item = state.items.find((candidate) => candidate.id === itemId);
+  const test = state.tests.find((candidate) => candidate.id === testId);
+  if (
+    !item ||
+    !test ||
+    item.scene_id !== test.scene_id ||
+    item.poi_id !== test.poi_id
+  ) {
+    throw new Error("O item e o teste precisam pertencer ao mesmo ponto de interesse.");
+  }
+
+  const testIds = getItemTestIds(itemId);
+  if (!testIds.includes(testId)) testIds.push(testId);
+  await api(`/api/items/${itemId}`, "PUT", { test_ids: testIds });
+  state.openLinkItemTestId = null;
   await loadAllData();
 }
 
@@ -295,6 +345,34 @@ async function saveItem(itemId) {
 
 async function toggleItem(id, collected) {
   await api(`/api/items/${id}`, "PUT", { collected });
+  await loadAllData();
+}
+
+async function assignPoiToStep(poiId, stepId) {
+  await api(`/api/pois/${poiId}`, "PUT", {
+    step_id: stepId ? Number(stepId) : null
+  });
+  await loadAllData();
+}
+
+async function assignSceneRecordToPoi(table, recordId, poiId) {
+  if (table !== "tests" && table !== "items") {
+    throw new Error("Tipo de registro inválido.");
+  }
+
+  const scene = getActiveScene();
+  const poi = poiId
+    ? state.pois.find((candidate) =>
+        candidate.id === Number(poiId) && candidate.scene_id === scene?.id
+      )
+    : null;
+  if (poiId && !poi) {
+    throw new Error("O ponto de interesse selecionado não pertence à cena ativa.");
+  }
+
+  const updates = { poi_id: poi ? poi.id : null };
+  if (table === "tests" && poi) updates.step_id = poi.step_id;
+  await api(`/api/${table}/${recordId}`, "PUT", updates);
   await loadAllData();
 }
 
@@ -326,7 +404,9 @@ async function addNpc() {
     attr_mente: Number($("npcAttrMente").value) || 4,
     attr_emocao: Number($("npcAttrEmocao").value) || 4,
     skills_json: skillsObj,
-    actions: $("npcActions").value.trim()
+    actions: $("npcActions").value.trim(),
+    appearance_mode: $("newNpcStepId_mode").value,
+    step_ids: getSelectedNpcStepIds("newNpcStepId")
   });
   state.showNewNpcForm = false;
   await loadAllData();
@@ -349,22 +429,49 @@ function toggleEditNpc(id) {
 }
 
 async function saveNpcSkills(id) {
+  const npc = state.npcs.find((n) => n.id === id);
   const skillsObj = {};
   ORDEM_SKILLS_META.forEach((s) => {
     skillsObj[s.key] = Number($(`editNpcSkill_${id}_${s.key}`).value) || 4;
   });
   const nextName = $(`editNpcName_${id}`).value.trim();
+  const nextHpMax = Math.max(1, parseInt($(`editNpcHpMax_${id}`)?.value, 10) || (npc ? npc.hp_max : 10));
+  const rawPdMax = parseInt($(`editNpcPdMax_${id}`)?.value, 10);
+  const nextPdMax = Number.isNaN(rawPdMax) ? (npc ? npc.pd_max : 10) : Math.max(0, rawPdMax);
+
+  let nextHpCur = npc ? Number(npc.hp_current ?? nextHpMax) : nextHpMax;
+  let nextPdCur = npc ? Number(npc.pd_current ?? nextPdMax) : nextPdMax;
+  if (npc) {
+    if (nextHpMax > npc.hp_max && npc.hp_current === npc.hp_max) {
+      nextHpCur = nextHpMax;
+    } else if (nextHpCur > nextHpMax) {
+      nextHpCur = nextHpMax;
+    }
+    if (nextPdMax > npc.pd_max && npc.pd_current === npc.pd_max) {
+      nextPdCur = nextPdMax;
+    } else if (nextPdCur > nextPdMax) {
+      nextPdCur = nextPdMax;
+    }
+  }
+
   await api(`/api/npcs/${id}`, "PUT", {
     ...(nextName ? { name: nextName } : {}),
     role: $(`editNpcRole_${id}`).value,
     element: $(`editNpcElement_${id}`).value,
     location: $(`editNpcLocation_${id}`).value.trim(),
     description: $(`editNpcDescription_${id}`).value.trim(),
+    hp_max: nextHpMax,
+    hp_current: nextHpCur,
+    pd_max: nextPdMax,
+    pd_current: nextPdCur,
     rd: Number($(`editNpcRd_${id}`).value) || 0,
     attr_fisico: Number($(`editAttrFis_${id}`).value) || 4,
     attr_mente: Number($(`editAttrMen_${id}`).value) || 4,
     attr_emocao: Number($(`editAttrEmo_${id}`).value) || 4,
-    skills_json: skillsObj
+    skills_json: skillsObj,
+    actions: $(`editNpcActions_${id}`).value,
+    appearance_mode: $(`editNpcStepId_${id}_mode`).value,
+    step_ids: getSelectedNpcStepIds(`editNpcStepId_${id}`)
   });
   state.editingNpcId = null;
   await loadAllData();
@@ -379,7 +486,38 @@ async function deleteEntity(table, id) {
 // =========================================================================
 // EXPORTAR & IMPORTAR CAMPANHA EM JSON (INTEGRAÇÃO COM IA / BACKUP)
 // =========================================================================
-function buildCampaignJsonObject(campaignId) {
+function cleanForAiPayload(value) {
+  if (typeof value === "string") {
+    if (value.startsWith("data:image/")) return undefined;
+    return value === "" ? undefined : value;
+  }
+  if (Array.isArray(value)) {
+    const arr = value
+      .map(cleanForAiPayload)
+      .filter((item) => item !== undefined);
+    return arr.length ? arr : undefined;
+  }
+  if (value && typeof value === "object") {
+    const obj = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (k === "portrait_data" || k === "portraitImage" || k === "portrait" || k === "avatar") {
+        continue;
+      }
+      const cleaned = cleanForAiPayload(v);
+      if (cleaned !== undefined) {
+        obj[k] = cleaned;
+      }
+    }
+    return Object.keys(obj).length ? obj : undefined;
+  }
+  return value;
+}
+
+function buildCampaignJsonObject(
+  campaignId,
+  includePortraits = false,
+  boardAssets = {}
+) {
   const camp = state.campaigns.find((c) => c.id === campaignId);
   if (!camp) return null;
 
@@ -394,72 +532,150 @@ function buildCampaignJsonObject(campaignId) {
 
     const scPois = state.pois.filter((p) => p.scene_id === sc.id);
     const scTests = state.tests.filter((t) => t.scene_id === sc.id);
-    const scItems = state.items.filter((i) => i.scene_id === sc.id);
+    const scItems = state.items
+      .filter((i) => i.scene_id === sc.id)
+      .map((item) => ({
+        ...item,
+        test_ids: state.item_tests
+          .filter((link) => link.item_id === item.id)
+          .map((link) => link.test_id)
+      }));
     const scNpcs = state.npcs
       .filter((n) => n.scene_id === sc.id)
       .map((n) => ({
         ...n,
+        step_ids: state.npc_step_appearances
+          .filter((appearance) => appearance.npc_id === n.id)
+          .map((appearance) => appearance.step_id),
         skills_json: parseSkills(n.skills_json)
       }));
+    const { has_map, ...sceneData } = sc;
+    const scBoardTokens = state.board_tokens.filter(
+      (token) => token.scene_id === sc.id
+    ).map((token) => ({
+      ...token,
+      image_data: includePortraits
+        ? boardAssets.token_images?.[String(token.id)] || ""
+        : ""
+    }));
+    const scBoardMarkers = state.board_markers.filter(
+      (marker) => marker.scene_id === sc.id
+    );
 
     return {
-      ...sc,
+      ...sceneData,
+      map_image_data: includePortraits
+        ? boardAssets.scene_maps?.[String(sc.id)] || ""
+        : "",
       steps: scSteps,
       pois: scPois,
       tests: scTests,
       items: scItems,
-      npcs: scNpcs
+      npcs: scNpcs,
+      scene_media: includePortraits
+        ? (boardAssets.scene_media || []).filter((media) => media.scene_id === sc.id)
+        : [],
+      board_tokens: scBoardTokens,
+      board_markers: scBoardMarkers
     };
   });
 
   const campLinks = state.scene_links.filter((l) => l.campaign_id === campaignId);
   const campAgents = state.agents
     .filter((a) => a.campaign_id === campaignId)
-    .map((a) => ({
-      ...a,
-      data_json: parseAgentData(a.data_json)
-    }));
+    .map((a) => {
+      if (includePortraits) {
+        return {
+          ...a,
+          data_json: parseAgentData(a.data_json)
+        };
+      }
+      const { portrait_data, ...agentWithoutPortrait } = a;
+      return {
+        ...agentWithoutPortrait,
+        data_json: parseAgentData(a.data_json)
+      };
+    });
 
-  return {
-    schema_version: "ordem_paranormal_2_escudo_v1",
-    exported_at: new Date().toISOString(),
+  const payload = {
+    schema_version: "ordem_paranormal_2_escudo_v3",
     campaign: {
       name: camp.name,
       season_mechanics: camp.season_mechanics || "",
       general_notes: camp.general_notes || "",
       scenes: scenesPayload,
       scene_links: campLinks,
-      agents: campAgents
+      agents: campAgents,
+      combat_state: getCombatStateForCampaign(campaignId),
+      termo_games: getTermoGamesForCampaign(campaignId)
     }
   };
+
+  if (includePortraits) {
+    payload.exported_at = new Date().toISOString();
+    return payload;
+  }
+
+  return cleanForAiPayload(payload);
 }
 
-function exportCampaignJson() {
+async function downloadCampaignJsonFile(includePortraits = false) {
   if (!state.activeCampaignId) {
     alert("Selecione uma campanha ativa para exportar.");
-    return;
+    return null;
   }
-  const exportObj = buildCampaignJsonObject(state.activeCampaignId);
-  if (!exportObj) return;
+  if (includePortraits && state.scene_media.some((media) =>
+    media.kind === "video" && state.scenes.some((scene) =>
+      scene.id === media.scene_id && scene.campaign_id === state.activeCampaignId
+    )
+  ) && !confirm("Os vídeos não são incluídos no backup JSON. Eles permanecem neste computador e precisarão ser adicionados novamente na campanha importada. Continuar?")) {
+    return null;
+  }
+  let boardAssets = {};
+  if (includePortraits) {
+    try {
+      boardAssets = await api(
+        `/api/campaigns/${state.activeCampaignId}/board_assets`
+      );
+    } catch (error) {
+      alert(`Não foi possível carregar as imagens do tabuleiro: ${error.message}`);
+      return null;
+    }
+  }
+  const exportObj = buildCampaignJsonObject(
+    state.activeCampaignId,
+    includePortraits,
+    boardAssets
+  );
+  if (!exportObj) return null;
 
-  const jsonText = JSON.stringify(exportObj, null, 2);
+  // Compacto para IA (sem indentação nem Base64) e formatado para backup completo
+  const jsonText = includePortraits
+    ? JSON.stringify(exportObj, null, 2)
+    : JSON.stringify(exportObj);
+
   const slug = exportObj.campaign.name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_|_$/g, "") || "campanha";
 
-  // Download .json file
+  const suffix = includePortraits ? "_backup_completo" : "_ia";
   const blob = new Blob([jsonText], { type: "application/json;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${slug}.json`;
+  a.download = `${slug}${suffix}.json`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 
-  // Also show modal with copyable JSON so user can paste directly into an AI chat
+  return jsonText;
+}
+
+async function exportCampaignJson() {
+  const jsonText = await downloadCampaignJsonFile(false);
+  if (!jsonText) return;
   showCampaignJsonModal("export", jsonText);
 }
 
@@ -472,6 +688,10 @@ function showCampaignJsonModal(mode, initialText) {
   if (existing) existing.remove();
 
   const isExport = mode === "export";
+  const byteSize = initialText ? new Blob([initialText]).size : 0;
+  const kbLabel = (byteSize / 1024).toFixed(1);
+  const estTokens = Math.round(initialText.length / 3.8);
+
   const modal = document.createElement("div");
   modal.id = "campaignJsonModal";
   modal.style.cssText = `
@@ -493,10 +713,10 @@ function showCampaignJsonModal(mode, initialText) {
         border-bottom: 1px solid var(--border);
         display: flex; justify-content: space-between; align-items: center; gap: 10px;
       ">
-        <div style="display:flex; align-items:center; gap:8px;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <span class="badge primary mono">JSON</span>
           <strong style="font-size: 16.5px;">
-            ${isExport ? "Campanha Exportada (Arquivo baixado + Texto para IA)" : "Importar Campanha de JSON"}
+            ${isExport ? `Campanha Exportada para IA (${kbLabel} KB • ~${estTokens.toLocaleString("pt-BR")} tokens)` : "Importar Campanha de JSON"}
           </strong>
         </div>
         <button class="icon-btn" onclick="$('campaignJsonModal').remove()">✕</button>
@@ -505,7 +725,7 @@ function showCampaignJsonModal(mode, initialText) {
       <div style="padding: 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
         <p style="font-size: 13.5px; color: var(--text-muted); line-height: 1.5;">
           ${isExport
-            ? "O arquivo .json já foi baixado no seu computador. Você também pode copiar o JSON abaixo para colar na sua IA e pedir novas cenas, revisões ou continuidade."
+            ? "O arquivo .json enxuto (sem retratos em Base64 nem campos vazios) já foi baixado. Copie o conteúdo abaixo para colar direto na sua IA sem estourar o limite de contexto."
             : "Selecione um arquivo .json do seu computador ou cole diretamente o JSON gerado pela IA na caixa abaixo para criar a campanha completa no sistema."}
         </p>
 
@@ -527,9 +747,10 @@ function showCampaignJsonModal(mode, initialText) {
       <div style="
         padding: 12px 18px; background: var(--surface-elevated);
         border-top: 1px solid var(--border);
-        display: flex; justify-content: flex-end; gap: 8px;
+        display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap;
       ">
         ${isExport ? `
+          <button onclick="downloadCampaignJsonFile(true)" title="Inclui retratos, mapas e imagens; vídeos e áudios não são incluídos">↓ Backup completo (sem vídeos e áudios)</button>
           <button class="primary" onclick="copyExportedCampaignJson()">Copiar JSON para IA</button>
           <button onclick="$('campaignJsonModal').remove()">Fechar</button>
         ` : `
@@ -548,7 +769,7 @@ function copyExportedCampaignJson() {
   if (!ta) return;
   ta.select();
   navigator.clipboard.writeText(ta.value).then(() => {
-    alert("JSON da campanha copiado para a área de transferência!");
+    alert("JSON enxuto da campanha copiado para a área de transferência!");
   });
 }
 
@@ -561,6 +782,115 @@ function handleCampaignJsonFileSelect(event) {
     if (ta) ta.value = e.target.result || "";
   };
   reader.readAsText(file, "utf-8");
+}
+
+function validateImportedRuntimeState(campaign) {
+  const combatState = campaign.combat_state;
+  if (
+    combatState !== undefined &&
+    combatState !== null &&
+    (
+      typeof combatState !== "object" ||
+      Array.isArray(combatState) ||
+      (
+        combatState.participants !== undefined &&
+        (
+          !Array.isArray(combatState.participants) ||
+          combatState.participants.some((participant) =>
+            !participant ||
+            typeof participant !== "object" ||
+            Array.isArray(participant) ||
+            (
+              participant.conditions !== undefined &&
+              (
+                !Array.isArray(participant.conditions) ||
+                participant.conditions.some((condition) => typeof condition !== "string")
+              )
+            )
+          )
+        )
+      )
+    )
+  ) {
+    throw new Error("O estado importado do combate é inválido.");
+  }
+
+  const termoGames = campaign.termo_games;
+  if (termoGames === undefined || termoGames === null) return;
+  if (typeof termoGames !== "object" || Array.isArray(termoGames)) {
+    throw new Error("Os estados importados do Termo são inválidos.");
+  }
+
+  const testIds = new Set();
+  (campaign.scenes || []).forEach((scene) => {
+    (scene.tests || []).forEach((test) => {
+      if (test && test.id !== undefined) testIds.add(String(test.id));
+    });
+    (scene.pois || []).forEach((poi) => {
+      (poi.tests || []).forEach((test) => {
+        if (test && test.id !== undefined) testIds.add(String(test.id));
+      });
+    });
+  });
+  Object.entries(termoGames).forEach(([testId, game]) => {
+    if (!testIds.has(testId)) {
+      throw new Error(`O progresso do Termo referencia o teste inexistente ${testId}.`);
+    }
+    normalizeTermoGame(game);
+  });
+}
+
+function remapImportedCombatState(combatState, idMaps) {
+  if (!combatState) return null;
+  const stateCopy = JSON.parse(JSON.stringify(combatState));
+  if (!Array.isArray(stateCopy.participants)) stateCopy.participants = [];
+  const uidMap = new Map();
+  const usedUids = new Set();
+
+  stateCopy.participants = stateCopy.participants.map((participant, index) => {
+    const oldUid = participant.uid;
+    const sourceType = participant.sourceType;
+    if (sourceType === "agent" || sourceType === "npc") {
+      const sourceMap = idMaps[sourceType === "agent" ? "agents" : "npcs"] || {};
+      const mappedId = sourceMap[String(participant.sourceId)];
+      if (mappedId === undefined || mappedId === null) {
+        participant.sourceType = "custom";
+        participant.sourceId = null;
+        participant.uid = `custom_import_${index}`;
+      } else {
+        participant.sourceId = mappedId;
+        participant.uid = `${sourceType}_${mappedId}`;
+      }
+    }
+    if (typeof participant.uid !== "string" || !participant.uid) {
+      participant.uid = `custom_import_${index}`;
+    }
+    if (!Array.isArray(participant.conditions)) participant.conditions = [];
+    if (usedUids.has(participant.uid)) {
+      throw new Error("O combate importado contém participantes com identificadores repetidos.");
+    }
+    usedUids.add(participant.uid);
+    if (typeof oldUid === "string") uidMap.set(oldUid, participant.uid);
+    return participant;
+  });
+  stateCopy.activeUid =
+    typeof stateCopy.activeUid === "string"
+      ? uidMap.get(stateCopy.activeUid) || null
+      : null;
+  return stateCopy;
+}
+
+function remapImportedTermoGames(termoGames, testIdMap) {
+  if (!termoGames) return {};
+  const remapped = {};
+  Object.entries(termoGames).forEach(([oldTestId, game]) => {
+    const newTestId = testIdMap[String(oldTestId)];
+    if (newTestId === undefined || newTestId === null) {
+      throw new Error(`Não foi possível remapear o progresso do teste ${oldTestId}.`);
+    }
+    remapped[newTestId] = normalizeTermoGame(game);
+  });
+  return remapped;
 }
 
 async function submitImportCampaignJson() {
@@ -578,6 +908,25 @@ async function submitImportCampaignJson() {
     return;
   }
 
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    alert("O JSON da campanha deve conter um objeto.");
+    return;
+  }
+  const importCampaign =
+    parsed.campaign && typeof parsed.campaign === "object"
+      ? parsed.campaign
+      : parsed;
+  if (Array.isArray(importCampaign)) {
+    alert("A seção da campanha no JSON deve ser um objeto.");
+    return;
+  }
+  try {
+    validateImportedRuntimeState(importCampaign);
+  } catch (error) {
+    alert("Não foi possível importar os dados de sessão: " + error.message);
+    return;
+  }
+
   const res = await api("/api/campaigns/import", "POST", parsed);
   if (res && res.error) {
     alert("Erro ao importar: " + res.error);
@@ -587,13 +936,41 @@ async function submitImportCampaignJson() {
   const modal = $("campaignJsonModal");
   if (modal) modal.remove();
 
+  let runtimeRestoreError = null;
   if (res && res.id) {
     state.activeCampaignId = res.id;
     state.activeSceneId = null;
     state.activeStepId = null;
+    try {
+      const idMaps = res.id_maps || {};
+      const combatState = remapImportedCombatState(
+        importCampaign.combat_state,
+        idMaps
+      );
+      if (combatState) {
+        state.combatByCampaign[res.id] = combatState;
+        localStorage.setItem(`em_combat_${res.id}`, JSON.stringify(combatState));
+      }
+
+      const termoGames = remapImportedTermoGames(
+        importCampaign.termo_games,
+        idMaps.tests || {}
+      );
+      if (Object.keys(termoGames).length) {
+        Object.assign(state.termoGames, termoGames);
+        localStorage.setItem(`em_termo_${res.id}`, JSON.stringify(termoGames));
+      }
+    } catch (error) {
+      console.error("Falha ao restaurar o estado de sessão importado:", error);
+      runtimeRestoreError = error;
+    }
   }
   await loadAllData();
-  alert("Campanha importada com sucesso!");
+  alert(
+    runtimeRestoreError
+      ? `Campanha importada, mas o estado de sessão não foi restaurado: ${runtimeRestoreError.message}`
+      : "Campanha importada com sucesso!"
+  );
 }
 
 // =========================================================================

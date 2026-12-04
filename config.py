@@ -20,4 +20,6 @@ ALLOWED_TABLES = {
     "npcs",
     "items",
     "agents",
+    "board_tokens",
+    "board_markers",
 }

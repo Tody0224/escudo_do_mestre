@@ -12,6 +12,10 @@ function parseDieSides(raw, fallback = 4) {
 
 function getCombatState() {
   const campId = state.activeCampaignId || "default";
+  return getCombatStateForCampaign(campId);
+}
+
+function getCombatStateForCampaign(campId) {
   if (!state.combatByCampaign[campId]) {
     let saved = null;
     try {
@@ -34,6 +38,15 @@ function persistCombatState() {
   try {
     localStorage.setItem(`em_combat_${campId}`, JSON.stringify(cs));
   } catch {}
+}
+
+function selectCombatScene(sceneIdRaw) {
+  const nextId = Number(sceneIdRaw) || null;
+  if (!nextId) return;
+  state.activeSceneId = nextId;
+  state.activeStepId = null;
+  renderSidebar();
+  renderCombatWorkspace();
 }
 
 function buildAgentCombatant(agent) {
@@ -92,7 +105,7 @@ function buildNpcCombatant(npc) {
     hpCurrent: Number(npc.hp_current ?? npc.hp_max ?? 10),
     hpMax: Math.max(1, Number(npc.hp_max ?? 10)),
     pdCurrent: Number(npc.pd_current ?? npc.pd_max ?? 10),
-    pdMax: Math.max(1, Number(npc.pd_max ?? 10)),
+    pdMax: Math.max(0, Number(npc.pd_max ?? 10)),
     rd: Number(npc.rd ?? 0),
     conditions: [],
     note: npc.location || ""
@@ -123,7 +136,7 @@ function syncCombatantsFromLiveSources(cs) {
         p.hpCurrent = Number(npc.hp_current ?? p.hpCurrent);
         p.hpMax = Math.max(1, Number(npc.hp_max ?? p.hpMax));
         p.pdCurrent = Number(npc.pd_current ?? p.pdCurrent);
-        p.pdMax = Math.max(1, Number(npc.pd_max ?? p.pdMax));
+        p.pdMax = Math.max(0, Number(npc.pd_max ?? p.pdMax));
         p.rd = Number(npc.rd ?? p.rd);
       }
     }
@@ -197,57 +210,6 @@ function addSingleParticipantToCombat(type, id) {
     cs.activeUid = cs.participants[0].uid;
   }
 
-  persistCombatState();
-  renderCombatWorkspace();
-}
-
-function addCustomCombatant() {
-  const nameEl = $("customCombatantName");
-  const roleEl = $("customCombatantRole");
-  const hpEl = $("customCombatantHp");
-  const pdEl = $("customCombatantPd");
-  const initEl = $("customCombatantInit");
-
-  const name = (nameEl?.value || "").trim();
-  if (!name) return;
-
-  const role = roleEl?.value || "Inimigo";
-  const hp = Math.max(1, parseInt(hpEl?.value, 10) || 15);
-  const pd = Math.max(0, parseInt(pdEl?.value, 10) || 10);
-  const initVal = parseInt(initEl?.value, 10) || 0;
-
-  const cs = getCombatState();
-  const uid = `custom_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-  cs.participants.push({
-    uid,
-    sourceType: "custom",
-    sourceId: null,
-    name,
-    role,
-    element: "Nenhum",
-    accent: role === "Aliado" ? "#16a34a" : role === "Neutro" ? "#d97706" : "#dc2626",
-    initiative: initVal,
-    initDetail: initVal ? `Manual (${initVal})` : "",
-    attrDie: 6,
-    skillDie: 6,
-    hpCurrent: hp,
-    hpMax: hp,
-    pdCurrent: pd,
-    pdMax: pd,
-    rd: 0,
-    conditions: [],
-    note: ""
-  });
-
-  if (initVal > 0) {
-    sortCombatParticipants(cs);
-  }
-  if (!cs.activeUid && cs.participants.length > 0) {
-    cs.activeUid = cs.participants[0].uid;
-  }
-
-  if (nameEl) nameEl.value = "";
-  if (initEl) initEl.value = "";
   persistCombatState();
   renderCombatWorkspace();
 }
@@ -401,7 +363,6 @@ async function adjustCombatantStat(uid, field, delta) {
 
   if (field === "hp") {
     p.hpCurrent = Math.max(0, Math.min(p.hpMax, (Number(p.hpCurrent) || 0) + delta));
-    // Auto-manage Machucado / Morrendo hints
     if (p.hpCurrent === 0 && !p.conditions.includes("Morrendo")) {
       p.conditions.push("Morrendo");
     } else if (p.hpCurrent > 0) {
@@ -424,7 +385,6 @@ async function adjustCombatantStat(uid, field, delta) {
   persistCombatState();
   renderCombatWorkspace();
 
-  // Sync back to SQLite database so Fichas & NPCs stay updated
   if (p.sourceType === "npc") {
     const npc = state.npcs.find((n) => n.id === p.sourceId);
     if (npc) {
@@ -498,12 +458,24 @@ function renderCombatWorkspace() {
   const cs = getCombatState();
   syncCombatantsFromLiveSources(cs);
 
+  const campScenes = state.scenes
+    .filter((s) => s.campaign_id === state.activeCampaignId)
+    .sort((a, b) => (a.position - b.position) || (a.id - b.id));
+
+  if (!campScenes.some((s) => s.id === state.activeSceneId)) {
+    state.activeSceneId = campScenes.length ? campScenes[0].id : null;
+  }
+
   const campAgents = getCampaignAgents();
   const scene = getActiveScene();
   const sceneNpcs = scene ? state.npcs.filter((n) => n.scene_id === scene.id) : [];
 
   const availableAgents = campAgents.filter((a) => !cs.participants.some((p) => p.uid === `agent_${a.id}`));
   const availableNpcs = sceneNpcs.filter((n) => !cs.participants.some((p) => p.uid === `npc_${n.id}`));
+
+  const indexedParticipants = cs.participants.map((p, idx) => ({ p, idx }));
+  const playerCombatants = indexedParticipants.filter(({ p }) => p.sourceType === "agent");
+  const monsterCombatants = indexedParticipants.filter(({ p }) => p.sourceType !== "agent");
 
   const activeCombatant = cs.participants.find((p) => p.uid === cs.activeUid) || null;
 
@@ -523,7 +495,19 @@ function renderCombatWorkspace() {
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
             <span class="dossier-tag mono">COMBATE</span>
             <strong style="font-size:20px; font-weight:800;">Rastreador de Iniciativa &amp; Turnos</strong>
-            ${scene ? `<span class="badge mono">Cena: ${esc(scene.title)}</span>` : ""}
+
+            ${campScenes.length > 0 ? `
+              <div class="combat-scene-selector-wrap">
+                <label for="combatSceneSelect" class="combat-scene-selector-label" style="margin:0;">Cena:</label>
+                <select id="combatSceneSelect" class="combat-scene-select" onchange="selectCombatScene(this.value)" title="Escolher cena ativa do combate">
+                  ${campScenes.map((sc, idx) => `
+                    <option value="${sc.id}" ${scene && sc.id === scene.id ? "selected" : ""}>
+                      ${String(idx + 1).padStart(2, "0")} — ${esc(sc.title)}
+                    </option>
+                  `).join("")}
+                </select>
+              </div>
+            ` : ""}
           </div>
 
           <div class="combat-round-controls">
@@ -540,14 +524,14 @@ function renderCombatWorkspace() {
 
         <div class="combat-action-bar">
           <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
-            <button class="primary icon-btn" onclick="loadSceneEncounterIntoCombat(false)" title="Importar Agentes da campanha e NPCs da cena atual">
+            <button class="primary icon-btn" onclick="loadSceneEncounterIntoCombat(false)" title="Importar Agentes da campanha e NPCs da cena selecionada">
               + Importar Agentes &amp; NPCs da Cena
             </button>
             <button class="icon-btn" onclick="rollAllInitiatives('all')" ${cs.participants.length === 0 ? "disabled" : ""} title="Rolar iniciativa para todos e ordenar">
               🎲 Rolar Iniciativa (Todos)
             </button>
             <button class="icon-btn" onclick="rollAllInitiatives('npcs')" ${cs.participants.length === 0 ? "disabled" : ""} title="Rolar iniciativa apenas para NPCs e criaturas">
-              🎲 Rolar Só NPCs
+              🎲 Rolar Só Monstros/NPCs
             </button>
           </div>
 
@@ -565,29 +549,13 @@ function renderCombatWorkspace() {
       </div>
 
       <div class="scene-scroll-body">
-        <!-- Barra rápida para adicionar combatentes avulsos ou pendentes -->
-        <div class="combat-quick-add-bar">
-          <div class="combat-quick-group">
-            <span class="combat-quick-label">Adicionar Rápido:</span>
-            <input id="customCombatantName" style="width:190px;" placeholder="Nome (ex: Cultista #2)" />
-            <select id="customCombatantRole" style="width:125px;">
-              <option value="Inimigo">Inimigo</option>
-              <option value="Criatura">Criatura</option>
-              <option value="Aliado">Aliado</option>
-              <option value="Neutro">Neutro</option>
-            </select>
-            <input id="customCombatantHp" type="number" style="width:74px;" value="15" title="PV Máximo" placeholder="PV" />
-            <input id="customCombatantPd" type="number" style="width:74px;" value="10" title="PD Máximo" placeholder="PD" />
-            <input id="customCombatantInit" type="number" style="width:82px;" title="Iniciativa inicial (opcional)" placeholder="Inic." />
-            <button class="icon-btn primary" onclick="addCustomCombatant()">+ Adicionar</button>
-          </div>
-
-          ${(availableAgents.length > 0 || availableNpcs.length > 0) ? `
+        ${(availableAgents.length > 0 || availableNpcs.length > 0) ? `
+          <div class="combat-quick-add-bar">
             <div class="combat-pending-chips">
               <span class="combat-quick-label">Disponíveis na cena/campanha:</span>
               ${availableAgents.map((a) => `
                 <button class="combat-chip-btn agent" onclick="addSingleParticipantToCombat('agent', ${a.id})">
-                  + ${esc(a.name)} (Agente)
+                  + ${esc(a.name)} (Player)
                 </button>
               `).join("")}
               ${availableNpcs.map((n) => `
@@ -596,20 +564,54 @@ function renderCombatWorkspace() {
                 </button>
               `).join("")}
             </div>
-          ` : ""}
-        </div>
+          </div>
+        ` : ""}
 
         ${cs.participants.length === 0 ? `
           <div class="empty-state" style="min-height: 300px;">
             <h2>NENHUM COMBATENTE NA ORDEM DE INICIATIVA</h2>
-            <p>Clique em <strong>"+ Importar Agentes &amp; NPCs da Cena"</strong> para puxar automaticamente os agentes da campanha e as ameaças da cena atual, ou adicione combatentes avulsos acima.</p>
+            <p>Selecione a cena desejada acima e clique em <strong>"+ Importar Agentes &amp; NPCs da Cena"</strong> para puxar os players da campanha e os monstros/NPCs da cena.</p>
             <button class="primary" style="padding:10px 18px;" onclick="loadSceneEncounterIntoCombat(false)">
               + Importar Agentes (${campAgents.length}) &amp; NPCs da Cena (${sceneNpcs.length})
             </button>
           </div>
         ` : `
-          <div class="combat-tracker-list">
-            ${cs.participants.map((p, idx) => renderCombatantRowHtml(p, idx, cs.activeUid === p.uid)).join("")}
+          <div class="combat-split-grid">
+            <!-- COLUNA ESQUERDA: PLAYERS -->
+            <section class="combat-side-column players-col" aria-label="Players">
+              <div class="combat-side-header">
+                <span class="combat-side-title">Players (Agentes)</span>
+                <span class="badge info mono">${playerCombatants.length}</span>
+              </div>
+
+              ${playerCombatants.length === 0 ? `
+                <div class="combat-side-empty">
+                  Nenhum player no combate atual.
+                </div>
+              ` : `
+                <div class="combat-tracker-list">
+                  ${playerCombatants.map(({ p, idx }) => renderCombatantRowHtml(p, idx, cs.activeUid === p.uid)).join("")}
+                </div>
+              `}
+            </section>
+
+            <!-- COLUNA DIREITA: MONSTROS / NPCS -->
+            <section class="combat-side-column monsters-col" aria-label="Monstros e NPCs">
+              <div class="combat-side-header">
+                <span class="combat-side-title">Monstros &amp; NPCs</span>
+                <span class="badge danger mono">${monsterCombatants.length}</span>
+              </div>
+
+              ${monsterCombatants.length === 0 ? `
+                <div class="combat-side-empty">
+                  Nenhum monstro ou NPC da cena no combate atual.
+                </div>
+              ` : `
+                <div class="combat-tracker-list">
+                  ${monsterCombatants.map(({ p, idx }) => renderCombatantRowHtml(p, idx, cs.activeUid === p.uid)).join("")}
+                </div>
+              `}
+            </section>
           </div>
         `}
       </div>
@@ -623,16 +625,16 @@ function renderCombatantRowHtml(p, idx, isTurnActive) {
   const isDown = p.hpCurrent <= 0;
 
   const typeBadge = p.sourceType === "agent"
-    ? `<span class="badge info mono">AGENTE</span>`
+    ? `<span class="badge info mono">PLAYER</span>`
     : p.role === "Aliado"
       ? `<span class="badge success mono">ALIADO</span>`
       : `<span class="badge danger mono">${esc(p.role.toUpperCase())}</span>`;
 
   return `
     <div class="combat-row ${isTurnActive ? "active-turn" : ""} ${isDown ? "downed" : ""}" style="border-left-color: ${esc(p.accent)};">
-      <!-- Coluna 1: Iniciativa & Ordem -->
+      <!-- Coluna 1: Iniciativa & Ordem Geral -->
       <div class="combat-init-box">
-        <span class="combat-order-num mono">#${idx + 1}</span>
+        <span class="combat-order-num mono" title="Ordem geral na rodada">#${idx + 1}</span>
         <input
           type="number"
           class="combat-init-input mono"
@@ -640,28 +642,27 @@ function renderCombatantRowHtml(p, idx, isTurnActive) {
           title="Valor de Iniciativa (editável)"
           onchange="setManualInitiative('${esc(p.uid)}', this.value)"
         />
-        <button class="icon-btn" style="padding:3px 7px; font-size:11.5px;" onclick="rollParticipantInitiative('${esc(p.uid)}')" title="Rolar Iniciativa (d${p.attrDie} + d${p.skillDie})">
+        <button class="icon-btn" style="padding:2px 6px; font-size:11px;" onclick="rollParticipantInitiative('${esc(p.uid)}')" title="Rolar Iniciativa (d${p.attrDie} + d${p.skillDie})">
           🎲 d${p.attrDie}+d${p.skillDie}
         </button>
         ${p.initDetail ? `<span class="combat-init-sub mono">${esc(p.initDetail)}</span>` : ""}
       </div>
 
-      <!-- Coluna 2: Identificação & Ações Rápidas -->
+      <!-- Coluna 2: Identificação & Condições -->
       <div class="combat-identity-col">
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          ${isTurnActive ? `<span class="combat-active-tag mono">▶ TURNO ATUAL</span>` : ""}
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          ${isTurnActive ? `<span class="combat-active-tag mono">▶ TURNO</span>` : ""}
           ${typeBadge}
-          ${p.element && p.element !== "Nenhum" && p.element !== "Ordem" ? `<span class="badge purple mono">${esc(p.element)}</span>` : ""}
+          ${p.element && p.element !== "Nenhum" && p.element !== "Ordem" ? `<span class="badge violet mono">${esc(p.element)}</span>` : ""}
           ${p.rd > 0 ? `<span class="badge mono">RD ${p.rd}</span>` : ""}
           <strong class="combat-name">${esc(p.name)}</strong>
         </div>
 
         ${p.note ? `<div class="combat-note">${esc(p.note)}</div>` : ""}
 
-        <!-- Condições -->
         <div class="combat-conditions-area">
           <div class="combat-active-conditions">
-            ${p.conditions.length === 0 ? `<span class="combat-no-cond">Sem condições ativas</span>` : ""}
+            ${p.conditions.length === 0 ? `<span class="combat-no-cond">Sem condições</span>` : ""}
             ${p.conditions.map((c) => {
               const meta = COMBAT_CONDITIONS.find((x) => x.key === c);
               const tone = meta ? meta.tone : "warning";
@@ -701,7 +702,15 @@ function renderCombatantRowHtml(p, idx, isTurnActive) {
         </div>
       </div>
 
-      <!-- Coluna 3: Barras de PV e PD -->
+      <!-- Coluna 3: Controles do Participante -->
+      <div class="combat-row-actions">
+        ${!isTurnActive ? `
+          <button class="icon-btn" style="padding:3px 7px; font-size:11.5px;" onclick="setActiveCombatant('${esc(p.uid)}')" title="Definir como turno atual">▶ Turno</button>
+        ` : ""}
+        <button class="icon-btn danger" style="padding:3px 7px; font-size:11.5px;" onclick="removeCombatParticipant('${esc(p.uid)}')" title="Remover do combate">✕</button>
+      </div>
+
+      <!-- Linha Inferior: Barras de PV e PD -->
       <div class="combat-vitals-col">
         <div class="combat-vital-block">
           <div class="combat-vital-header">
@@ -734,14 +743,6 @@ function renderCombatantRowHtml(p, idx, isTurnActive) {
             <button class="icon-btn" onclick="adjustCombatantStat('${esc(p.uid)}', 'pd', 5)">+5</button>
           </div>
         </div>
-      </div>
-
-      <!-- Coluna 4: Controles do Participante -->
-      <div class="combat-row-actions">
-        ${!isTurnActive ? `
-          <button class="icon-btn" onclick="setActiveCombatant('${esc(p.uid)}')" title="Definir como turno atual">▶ Turno</button>
-        ` : ""}
-        <button class="icon-btn danger" onclick="removeCombatParticipant('${esc(p.uid)}')" title="Remover do combate">✕</button>
       </div>
     </div>
   `;

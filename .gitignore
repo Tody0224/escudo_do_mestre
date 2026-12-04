@@ -21,14 +21,27 @@ dist/
 *.db
 *.sqlite
 *.sqlite3
+*.db-journal
+*.db-shm
+*.db-wal
 
 # IDEs e Editores
 .vscode/
 .idea/
 *.swp
 *.swo
+.history/
 
 # Sistema Operacional
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Testes e ferramentas Python
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Logs
+*.log

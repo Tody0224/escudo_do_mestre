@@ -5,17 +5,43 @@ let state = {
   campaigns: [],
   scenes: [],
   scene_links: [],
+  scene_media: [],
+  campaign_sounds: [],
   scene_steps: [],
   pois: [],
   tests: [],
   npcs: [],
+  npc_step_appearances: [],
   items: [],
+  item_tests: [],
   agents: [],
+  board_tokens: [],
+  board_markers: [],
+  boardSceneAssets: {},
   activeCampaignId: null,
   activeSceneId: null,
   activeStepId: null,
+  activePoiByStep: {},
+  expandedNarrationStepId: null,
   sceneSectionFilter: "etapas",
-  viewMode: "scene", // "scene" | "combat" | "rules" | "mechanics" | "sheets"
+  activeSceneRailTab: "npcs",
+  viewMode: "scene", // "scene" | "board" | "combat" | "rules" | "mechanics" | "sheets"
+  boardMode: "overview",
+  boardGameMode: false,
+  boardZoom: 1,
+  boardOverviewOffsets: {},
+  boardToolbarCollapsed: true,
+  boardToolbarTab: "map",
+  boardOverviewSoundOpen: false,
+  boardSceneId: null,
+  boardSceneHistory: [],
+  boardPresentationStatus: "",
+  boardVideoPlayback: null,
+  boardSelection: null,
+  boardContextMenu: null,
+  boardDice: { attribute: 6, skill: 6, target: 0 },
+  boardRoll: null,
+  boardRolling: false,
   combatByCampaign: {},
   rulesSearchQuery: "",
   rulesCategoryFilter: "Todas",
@@ -28,6 +54,8 @@ let state = {
   openAddTestPoiId: null,
   editingTestId: null,
   openAddItemPoiId: null,
+  openAddItemTestId: null,
+  openLinkItemTestId: null,
   editingItemId: null,
   showNewNpcForm: false,
   editingNpcId: null,
@@ -50,6 +78,44 @@ let state = {
   lastRoll: null,
   rollHistory: []
 };
+
+const boardSyncChannel = typeof BroadcastChannel === "function" &&
+  window.location.protocol !== "file:"
+  ? new BroadcastChannel("escudo-do-mestre-board-sync")
+  : null;
+let boardSyncRefreshTimer = null;
+
+if (boardSyncChannel) {
+  boardSyncChannel.addEventListener("message", (event) => {
+    if (state.boardGameMode && event.data?.type === "presentation") {
+      handleBoardPresentation(event.data);
+      return;
+    }
+    if (state.boardGameMode && event.data?.type === "presentation-video-query" &&
+        event.data.campaignId === state.activeCampaignId && boardActiveVideo) {
+      publishBoardVideoState();
+      return;
+    }
+    if (event.data?.type === "presentation-ack") {
+      acknowledgeBoardPresentation(event.data);
+      return;
+    }
+    if (!state.boardGameMode && event.data?.type === "presentation-video-state") {
+      updateBoardVideoPlayback(event.data);
+      return;
+    }
+    if (event.data?.type !== "data-updated" || state.viewMode !== "board") return;
+    window.clearTimeout(boardSyncRefreshTimer);
+    boardSyncRefreshTimer = window.setTimeout(() => {
+      if (state.boardSceneId !== null) {
+        delete state.boardSceneAssets[state.boardSceneId];
+      }
+      loadAllData().catch((error) => {
+        console.error("Falha ao sincronizar o tabuleiro entre janelas:", error);
+      });
+    }, 80);
+  });
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -132,14 +198,58 @@ function parseAgentData(raw) {
 // =========================================================================
 // COMUNICAÇÃO COM O SERVIDOR PYTHON + SQLITE
 // =========================================================================
-async function api(path, method = "GET", body = null) {
-  $("saveStatus").textContent = "Salvando...";
-  const opts = { method, headers: { "Content-Type": "application/json" } };
-  if (body) opts.body = JSON.stringify(body);
-  const res = await fetch(path, opts);
-  const data = await res.json();
-  $("saveStatus").textContent = "Salvo";
-  return data;
+async function api(path, method = "GET", body = null, contentType = "application/json") {
+  const status = $("saveStatus");
+  const isWrite = method !== "GET";
+  if (isWrite && state.boardGameMode) {
+    const error = new Error("O modo jogo é somente para exibição.");
+    status.textContent = "Modo jogo · somente leitura";
+    status.title = error.message;
+    throw error;
+  }
+  if (isWrite) {
+    status.textContent = "Salvando...";
+    status.removeAttribute("title");
+  }
+
+  const opts = { method, headers: { "Content-Type": contentType } };
+  if (body) opts.body = contentType === "application/json" ? JSON.stringify(body) : body;
+  try {
+    const res = await fetch(path, opts);
+    const contentType = (res.headers.get("Content-Type") || "")
+      .split(";")[0]
+      .trim()
+      .toLowerCase();
+    if (contentType !== "application/json") {
+      throw new Error(
+        `A API respondeu sem JSON (${res.status}) para ${path}. ` +
+        "Encerre e reinicie server.py para carregar as rotas atualizadas."
+      );
+    }
+
+    let data;
+    try {
+      data = await res.json();
+    } catch {
+      throw new Error(
+        `A API retornou JSON inválido (${res.status}) para ${path}. ` +
+        "Encerre e reinicie server.py e tente novamente."
+      );
+    }
+    if (!res.ok) {
+      throw new Error(data.error || `Requisição falhou (${res.status}).`);
+    }
+    if (isWrite) {
+      status.textContent = "Salvo";
+      boardSyncChannel?.postMessage({ type: "data-updated" });
+    }
+    return data;
+  } catch (error) {
+    status.textContent = isWrite ? "Falha ao salvar" : "Falha ao carregar";
+    status.title = error.message || "Falha de comunicação com o servidor.";
+    console.error("Falha na API:", error);
+    throw error;
+  }
 }
 
 async function loadAllData() {
@@ -147,19 +257,44 @@ async function loadAllData() {
   state.campaigns = data.campaigns;
   state.scenes = data.scenes;
   state.scene_links = data.scene_links || [];
+  state.scene_media = data.scene_media || [];
+  state.campaign_sounds = data.campaign_sounds || [];
   state.scene_steps = data.scene_steps || [];
   state.pois = data.pois;
   state.tests = data.tests;
   state.npcs = data.npcs;
+  state.npc_step_appearances = data.npc_step_appearances || [];
   state.items = data.items;
+  state.item_tests = data.item_tests;
   state.agents = data.agents || [];
+  state.board_tokens = data.board_tokens || [];
+  state.board_markers = data.board_markers || [];
+
+  const searchParams = new URLSearchParams(window.location.search);
+  const requestedGameSceneId = Number(searchParams.get("board_game_scene"));
+  const gameScene = Number.isSafeInteger(requestedGameSceneId)
+    ? state.scenes.find((scene) => scene.id === requestedGameSceneId)
+    : null;
+  if (gameScene) {
+    state.activeCampaignId = gameScene.campaign_id;
+    state.activeSceneId = gameScene.id;
+    state.boardSceneId = gameScene.id;
+    state.boardMode = "map";
+    state.boardGameMode = true;
+    state.viewMode = "board";
+  } else if (searchParams.has("board_game_scene")) {
+    state.boardSceneId = null;
+    state.boardMode = "overview";
+    state.boardGameMode = false;
+    state.viewMode = "board";
+  }
 
   if (!state.campaigns.some((c) => c.id === state.activeCampaignId)) {
     state.activeCampaignId = state.campaigns.length ? state.campaigns[0].id : null;
   }
 
   const campScenes = getFilteredCampaignScenes();
-  if (!campScenes.some((s) => s.id === state.activeSceneId)) {
+  if (!gameScene && !campScenes.some((s) => s.id === state.activeSceneId)) {
     state.activeSceneId = campScenes.length ? campScenes[0].id : null;
   }
 

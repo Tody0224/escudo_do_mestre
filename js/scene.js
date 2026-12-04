@@ -56,6 +56,10 @@ function renderWorkspace() {
 
   const activeStepIdx = sceneSteps.findIndex((st) => st.id === state.activeStepId);
   const activeStep = activeStepIdx >= 0 ? sceneSteps[activeStepIdx] : null;
+  const activeStepNpcs = getNpcAppearancesForStep(
+    sceneNpcs,
+    activeStep ? activeStep.id : null
+  );
 
   const f = state.sceneSectionFilter === "npcs" ? "npcs" : "etapas";
   const showEtapas = f === "etapas";
@@ -92,6 +96,9 @@ function renderWorkspace() {
         <button class="pill-btn ${f === "npcs" ? "active" : ""}" onclick="setSceneFilter('npcs')">
           NPCs & Ameaças (${sceneNpcs.length})
         </button>
+        <button class="pill-btn" onclick="openSceneBoard(${scene.id})" title="Abrir o mapa e os tokens desta cena">
+          Abrir no Tabuleiro
+        </button>
         <button class="pill-btn" style="margin-left:auto; border-color:var(--border-accent); color:var(--primary);" onclick="loadSceneEncounterIntoCombat(false); setMainView('combat');" title="Levar os Agentes e NPCs desta cena para o Rastreador de Combate">
           ⚔ Abrir no Rastreador de Combate
         </button>
@@ -99,8 +106,9 @@ function renderWorkspace() {
     </div>
 
     <div class="scene-scroll-body">
+      <div class="scene-workspace-grid ${showNpcs ? "npc-management-only" : ""}">
       ${showEtapas ? `
-        <section>
+        <section class="scene-main-column">
           <div class="step-tabs-bar">
             ${sceneSteps.map((st, idx) => {
               const isActive = st.id === state.activeStepId;
@@ -148,11 +156,13 @@ function renderWorkspace() {
           ` : ""}
 
           ${activeStep ? renderStepBlock(activeStep, activeStepIdx, sceneSteps.length) : ""}
+          ${renderUnassignedSceneContentHtml(scene, sceneSteps)}
         </section>
+        ${renderSceneContextRailHtml(scene.id, sceneNpcs, activeStepNpcs, activeStep)}
       ` : ""}
 
       ${showNpcs ? `
-        <section>
+        <section class="scene-main-column scene-npc-management">
           <div class="section-header-bar">
             <div class="section-title">
               <span>NPCs & Ameaças da Cena</span>
@@ -174,6 +184,7 @@ function renderWorkspace() {
           ${sceneNpcs.map(n => renderNpcCardHtml(n)).join("")}
         </section>
       ` : ""}
+      </div>
     </div>
   `;
   }, { keepSceneScroll: isSameSceneView, keepSheetsScroll: false, keepSidebarScroll: false, keepDiceScroll: false });
@@ -185,8 +196,121 @@ function selectStepTab(stepId) {
   renderWorkspace();
 }
 
+function selectPoiTab(stepId, poiId) {
+  state.activeStepId = stepId;
+  state.activePoiByStep[stepId] = poiId;
+  cancelAllInlineForms(true);
+  renderWorkspace();
+}
+
+function openPoiInScene(stepId, poiId) {
+  state.sceneSectionFilter = "etapas";
+  selectPoiTab(stepId, poiId);
+  requestAnimationFrame(() => {
+    const panel = $(`poi-panel-${stepId}`);
+    const scrollBody = document.querySelector(".scene-scroll-body");
+    if (!panel || !scrollBody) return;
+
+    const top =
+      panel.getBoundingClientRect().top -
+      scrollBody.getBoundingClientRect().top +
+      scrollBody.scrollTop -
+      16;
+    scrollBody.scrollTo({ top, behavior: "smooth" });
+  });
+}
+
 function setSceneFilter(filterKey) {
   state.sceneSectionFilter = filterKey;
+  renderWorkspace();
+}
+
+function setSceneRailTab(tabKey) {
+  state.activeSceneRailTab = tabKey === "items" ? "items" : "npcs";
+  renderWorkspace();
+}
+
+function renderUnassignedSceneContentHtml(scene, sceneSteps) {
+  const scenePois = state.pois.filter((poi) => poi.scene_id === scene.id);
+  const scenePoiIds = new Set(scenePois.map((poi) => poi.id));
+  const sceneStepIds = new Set(sceneSteps.map((step) => step.id));
+  const unassignedPois = scenePois.filter((poi) => !sceneStepIds.has(poi.step_id));
+  const unassignedTests = state.tests.filter((test) => {
+    if (test.scene_id !== scene.id) return false;
+    const poi = scenePois.find((candidate) => candidate.id === test.poi_id);
+    return !poi || (test.step_id != null && test.step_id !== poi.step_id);
+  });
+  const unassignedItems = state.items.filter(
+    (item) => item.scene_id === scene.id && !scenePoiIds.has(item.poi_id)
+  );
+  const total = unassignedPois.length + unassignedTests.length + unassignedItems.length;
+
+  if (!total) return "";
+
+  return `
+    <section class="scene-unassigned-content">
+      <div class="section-header-bar">
+        <div class="section-title">
+          <span>Conteúdo sem vínculo válido</span>
+          <span class="badge warning mono">${total}</span>
+        </div>
+      </div>
+      <p class="scene-unassigned-help">
+        Estes registros foram mantidos, mas não estão ligados a uma etapa ou ponto desta cena.
+        Vincule-os para que apareçam no fluxo normal.
+      </p>
+
+      ${unassignedPois.map((poi) => `
+        <div class="scene-unassigned-entry">
+          <div class="scene-unassigned-link">
+            <label for="assignPoiStep_${poi.id}">Etapa deste ponto</label>
+            <select id="assignPoiStep_${poi.id}" onchange="assignPoiToStep(${poi.id}, this.value)">
+              <option value="">Sem etapa</option>
+              ${sceneSteps.map((step) => `
+                <option value="${step.id}">${esc(step.title)}</option>
+              `).join("")}
+            </select>
+          </div>
+          ${renderPoiBlock(poi)}
+        </div>
+      `).join("")}
+
+      ${unassignedTests.map((test) => `
+        <div class="scene-unassigned-entry">
+          <div class="scene-unassigned-link">
+            <label for="assignTestPoi_${test.id}">Ponto de interesse do teste</label>
+            <select id="assignTestPoi_${test.id}" onchange="assignSceneRecordToPoi('tests', ${test.id}, this.value)">
+              <option value="">Sem ponto de interesse</option>
+              ${scenePois.map((poi) => `
+                <option value="${poi.id}">${esc(poi.title)}</option>
+              `).join("")}
+            </select>
+          </div>
+          ${renderPoiTestCard(test)}
+        </div>
+      `).join("")}
+
+      ${unassignedItems.map((item) => `
+        <div class="scene-unassigned-entry">
+          <div class="scene-unassigned-link">
+            <label for="assignItemPoi_${item.id}">Ponto de interesse do item</label>
+            <select id="assignItemPoi_${item.id}" onchange="assignSceneRecordToPoi('items', ${item.id}, this.value)">
+              <option value="">Sem ponto de interesse</option>
+              ${scenePois.map((poi) => `
+                <option value="${poi.id}">${esc(poi.title)}</option>
+              `).join("")}
+            </select>
+          </div>
+          ${renderPoiItemCard(item)}
+        </div>
+      `).join("")}
+    </section>
+  `;
+}
+
+function toggleStepNarration(stepId) {
+  state.expandedNarrationStepId =
+    state.expandedNarrationStepId === stepId ? null : stepId;
   renderWorkspace();
 }
 
@@ -195,8 +319,14 @@ function setSceneFilter(filterKey) {
 // =========================================================================
 function renderStepBlock(st, idx, totalSteps) {
   const isEditing = state.editingStepId === st.id;
-  const stepPois = state.pois.filter((p) => p.step_id === st.id);
+  const stepPois = state.pois.filter(
+    (p) => p.scene_id === st.scene_id && p.step_id === st.id
+  );
   const isAddingPoi = state.openAddPoiStepId === st.id;
+  const activePoi = stepPois.find((p) => p.id === state.activePoiByStep[st.id]) || stepPois[0] || null;
+  const isNarrationExpanded = state.expandedNarrationStepId === st.id;
+  const hasLongNarration = (st.narration || "").length > 260;
+  if (activePoi) state.activePoiByStep[st.id] = activePoi.id;
 
   return `
     <div class="step-card ${st.completed ? "completed" : ""}">
@@ -235,9 +365,14 @@ function renderStepBlock(st, idx, totalSteps) {
           </div>
         ` : `
           ${st.narration ? `
-            <div class="narration-script-card">
+            <div class="narration-script-card ${isNarrationExpanded ? "expanded" : ""}">
               <div class="narration-script-label">Narração para os Jogadores</div>
-              <div class="narration-box">${esc(st.narration)}</div>
+              <div class="narration-box ${hasLongNarration && !isNarrationExpanded ? "clamped" : ""}">${esc(st.narration)}</div>
+              ${hasLongNarration ? `
+                <button class="narration-toggle-btn" onclick="toggleStepNarration(${st.id})">
+                  ${isNarrationExpanded ? "Recolher narração" : "Ler narração completa"}
+                </button>
+              ` : ""}
             </div>
           ` : `
             <div style="font-size:14px; color:var(--text-muted); margin-bottom:12px;">
@@ -247,11 +382,31 @@ function renderStepBlock(st, idx, totalSteps) {
 
           <div class="step-pois-wrapper">
             <div class="step-sub-header">
-              <span class="step-sub-title">Pontos de Interesse — Locais & Objetos (${stepPois.length})</span>
+              <span class="step-sub-title">Pontos de Interesse (${stepPois.length})</span>
               <button class="primary icon-btn" onclick="toggleAddPoiInStep(${st.id})">
                 ${isAddingPoi ? "Cancelar" : "+ Ponto de Interesse (Local / Objeto)"}
               </button>
             </div>
+
+            ${stepPois.length > 0 ? `
+              <div class="poi-tabs-bar" role="tablist" aria-label="Pontos de interesse da etapa">
+                ${stepPois.map((p, poiIdx) => `
+                  <button
+                    class="poi-tab-btn ${p.id === activePoi.id ? "active" : ""} ${p.discovered ? "discovered" : ""}"
+                    id="poi-tab-${st.id}-${p.id}"
+                    role="tab"
+                    aria-selected="${p.id === activePoi.id}"
+                    aria-controls="poi-panel-${st.id}"
+                    onclick="selectPoiTab(${st.id}, ${p.id})"
+                    title="${esc(p.title)}"
+                  >
+                    <span class="mono" style="opacity:0.7;">#${poiIdx + 1}</span>
+                    <span class="poi-tab-label">${esc(p.title)}</span>
+                    ${p.discovered ? `<span aria-label="Inspecionado">✓</span>` : ""}
+                  </button>
+                `).join("")}
+              </div>
+            ` : ""}
 
             ${isAddingPoi ? renderPoiFormHtml(st.id, null) : ""}
 
@@ -261,7 +416,11 @@ function renderStepBlock(st, idx, totalSteps) {
               </div>
             ` : ""}
 
-            ${stepPois.map(p => renderPoiBlock(p)).join("")}
+            ${activePoi ? `
+              <div class="poi-tab-panel ${activePoi.poi_type === "Local" ? "poi-local" : "poi-objeto"}" id="poi-panel-${st.id}" role="tabpanel" aria-labelledby="poi-tab-${st.id}-${activePoi.id}">
+                ${renderPoiBlock(activePoi)}
+              </div>
+            ` : ""}
           </div>
         `}
       </div>

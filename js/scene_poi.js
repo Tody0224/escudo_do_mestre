@@ -1,9 +1,18 @@
 // =========================================================================
-// NÍVEL 3: PONTO DE INTERESSE (LOCAL / OBJETO -> TESTES & ITENS)
+// NÍVEL 3: PONTO DE INTERESSE (LOCAL / OBJETO -> TESTES E ACHADOS)
 // =========================================================================
 function renderPoiBlock(p) {
-  const poiTests = state.tests.filter((t) => t.poi_id === p.id);
-  const poiItems = state.items.filter((i) => i.poi_id === p.id);
+  const poiTests = state.tests.filter((t) =>
+    t.poi_id === p.id &&
+    t.scene_id === p.scene_id &&
+    (t.step_id == null || t.step_id === p.step_id)
+  );
+  const poiItems = state.items.filter(
+    (item) =>
+      item.poi_id === p.id &&
+      item.scene_id === p.scene_id &&
+      !state.item_tests.some((link) => link.item_id === item.id)
+  );
   const isEditingPoi = state.editingPoiId === p.id;
   const isAddingTest = state.openAddTestPoiId === p.id;
   const isAddingItem = state.openAddItemPoiId === p.id;
@@ -11,7 +20,7 @@ function renderPoiBlock(p) {
   const isLocal = poiType === "Local";
 
   return `
-    <div class="poi-card ${isLocal ? "poi-local" : "poi-objeto"} ${p.discovered ? "discovered" : ""}">
+    <div class="poi-card ${isLocal ? "poi-local" : "poi-objeto"} ${p.discovered ? "discovered" : ""}" id="scene-poi-${p.id}">
       ${isEditingPoi ? `<div class="poi-card-body">${renderPoiFormHtml(p.step_id, p)}</div>` : `
         <div class="poi-card-header">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -53,16 +62,16 @@ function renderPoiBlock(p) {
 
             <div class="poi-zone-block">
               <div class="poi-child-header">
-                <span class="poi-child-title">Itens, Pistas & Documentos neste ${esc(poiType)} (${poiItems.length})</span>
+                <span class="poi-child-title">Achados diretos sem teste neste ${esc(poiType)} (${poiItems.length})</span>
                 <button class="icon-btn" onclick="toggleAddItemInPoi(${p.id})">
-                  ${isAddingItem ? "Cancelar" : "+ Adicionar Item"}
+                  ${isAddingItem ? "Cancelar" : "+ Achado direto"}
                 </button>
               </div>
 
               ${isAddingItem ? renderPoiItemFormHtml(p.id, null) : ""}
 
               ${poiItems.length === 0 && !isAddingItem ? `
-                <div style="font-size:13.5px; color:var(--text-muted);">Nenhum item ou pista cadastrado neste ${esc(poiType.toLowerCase())}.</div>
+                <div style="font-size:13.5px; color:var(--text-muted);">Nenhum achado direto. Para associar itens a testes, use a seção de itens no cartão do teste.</div>
               ` : ""}
 
               ${poiItems.map(i => renderPoiItemCard(i)).join("")}
@@ -179,6 +188,24 @@ function renderPoiTestCard(t) {
     return renderPoiTestFormHtml(t.poi_id, t.step_id, t);
   }
 
+  const testItems = state.items.filter(
+    (item) =>
+      item.scene_id === t.scene_id &&
+      item.poi_id === t.poi_id &&
+      state.item_tests.some(
+        (link) => link.item_id === item.id && link.test_id === t.id
+      )
+  );
+  const availableItems = state.items.filter(
+    (item) =>
+      item.scene_id === t.scene_id &&
+      item.poi_id === t.poi_id &&
+      !state.item_tests.some(
+        (link) => link.item_id === item.id && link.test_id === t.id
+      )
+  );
+  const isAddingItem = state.openAddItemTestId === t.id;
+  const isLinkingItem = state.openLinkItemTestId === t.id;
   const inlineRoll = state.testLastRolls[t.id];
   const showTermo = isTermoMechanic(t);
   const isSpecialMechanic = t.mechanic_key && t.mechanic_key !== "padrao";
@@ -242,21 +269,143 @@ function renderPoiTestCard(t) {
         ` : ""}
       </div>
     </div>
+
+    <div class="test-items-block">
+      <div class="test-items-header">
+        <strong>Itens e pistas deste teste (${testItems.length})</strong>
+        <div class="test-items-actions">
+          ${availableItems.length ? `
+            <button class="icon-btn" onclick="toggleLinkItemToTest(${t.id})">
+              ${isLinkingItem ? "Fechar" : "Vincular existente"}
+            </button>
+          ` : ""}
+          <button class="icon-btn primary" onclick="toggleAddItemFromTest(${t.id})">
+            ${isAddingItem ? "Cancelar" : "+ Novo item/pista"}
+          </button>
+        </div>
+      </div>
+      ${isAddingItem ? renderPoiItemFormHtml(t.poi_id, null, t.id) : ""}
+      ${isLinkingItem ? `
+        <div class="test-item-link-form">
+          <select id="itemTestLink_${t.id}" aria-label="Item ou pista para associar ao teste">
+            <option value="">Selecione um item ou pista</option>
+            ${availableItems.map((item) => `
+              <option value="${item.id}">${esc(item.name)} — ${esc(item.category)}</option>
+            `).join("")}
+          </select>
+          <button class="primary icon-btn" onclick="linkItemToTestFromForm(${t.id})">Vincular ao teste</button>
+        </div>
+      ` : ""}
+      ${testItems.length
+        ? `<div class="test-items-list">${testItems
+            .map((item) => renderPoiItemCard(item, t.id))
+            .join("")}</div>`
+        : !isAddingItem && !isLinkingItem
+          ? `<div class="test-items-empty">Nenhum item associado a este teste.</div>`
+          : ""}
+    </div>
   `;
 }
 
 // =========================================================================
 // SIMULADOR INTERATIVO: TERMO DE DADOS (DESTRANCAR / SINTONIZAR)
 // =========================================================================
+function normalizeTermoGame(game) {
+  if (!game || typeof game !== "object" || Array.isArray(game)) {
+    throw new Error("O estado importado do Termo é inválido.");
+  }
+  const count = Number(game.count);
+  const skillDie = Number(game.skillDie);
+  if (![2, 3, 4, 5, 6].includes(count) || ![4, 6, 8, 10, 12].includes(skillDie)) {
+    throw new Error("A configuração importada do Termo é inválida.");
+  }
+  if (
+    !Array.isArray(game.secret) ||
+    game.secret.length !== count ||
+    game.secret.some((value) => !Number.isInteger(Number(value)) || Number(value) < 1 || Number(value) > 6)
+  ) {
+    throw new Error("A sequência secreta importada do Termo é inválida.");
+  }
+  const attempts = game.attempts === undefined ? [] : game.attempts;
+  if (
+    !Array.isArray(attempts) ||
+    attempts.some((attempt) =>
+      !Array.isArray(attempt) ||
+      attempt.length !== count ||
+      attempt.some((result) =>
+        !result ||
+        !Number.isInteger(Number(result.guess)) ||
+        Number(result.guess) < 1 ||
+        Number(result.guess) > 6 ||
+        !["exact", "high", "low"].includes(result.status)
+      )
+    )
+  ) {
+    throw new Error("As tentativas importadas do Termo são inválidas.");
+  }
+
+  return {
+    count,
+    secret: game.secret.map(Number),
+    revealed: Boolean(game.revealed),
+    skillDie,
+    attempts: attempts.map((attempt) =>
+      attempt.map((result) => ({
+        guess: Number(result.guess),
+        status: result.status
+      }))
+    )
+  };
+}
+
+function getTermoGamesForCampaign(campaignId) {
+  if (!campaignId) return {};
+  const campaignSceneIds = new Set(
+    state.scenes
+      .filter((scene) => scene.campaign_id === campaignId)
+      .map((scene) => scene.id)
+  );
+  const campaignTestIds = new Set(
+    state.tests
+      .filter((test) => campaignSceneIds.has(test.scene_id))
+      .map((test) => String(test.id))
+  );
+  const storageKey = `em_termo_${campaignId}`;
+  const savedGames = JSON.parse(localStorage.getItem(storageKey) || "{}");
+  if (!savedGames || typeof savedGames !== "object" || Array.isArray(savedGames)) {
+    throw new Error("Os dados locais do Termo estão em formato inválido.");
+  }
+
+  Object.entries(state.termoGames).forEach(([testId, game]) => {
+    if (campaignTestIds.has(testId)) savedGames[testId] = game;
+  });
+
+  return Object.fromEntries(
+    Object.entries(savedGames)
+      .filter(([testId]) => campaignTestIds.has(testId))
+      .map(([testId, game]) => [testId, normalizeTermoGame(game)])
+  );
+}
+
+function persistTermoGames(campaignId = state.activeCampaignId) {
+  if (!campaignId) return;
+  localStorage.setItem(
+    `em_termo_${campaignId}`,
+    JSON.stringify(getTermoGamesForCampaign(campaignId))
+  );
+}
+
 function getTermoGame(testId) {
   if (!state.termoGames[testId]) {
-    state.termoGames[testId] = {
+    const savedGame = getTermoGamesForCampaign(state.activeCampaignId)[testId];
+    state.termoGames[testId] = savedGame || {
       count: 3,
       secret: [rollDie(6), rollDie(6), rollDie(6)],
       revealed: false,
       skillDie: 4,
       attempts: []
     };
+    if (!savedGame) persistTermoGames();
   }
   return state.termoGames[testId];
 }
@@ -327,18 +476,21 @@ function resetTermoSecret(testId, count) {
     skillDie: prev.skillDie,
     attempts: []
   };
+  persistTermoGames();
   renderWorkspace();
 }
 
 function setTermoSkillDie(testId, skillDie) {
   const game = getTermoGame(testId);
   game.skillDie = skillDie;
+  persistTermoGames();
   renderWorkspace();
 }
 
 function toggleTermoReveal(testId) {
   const game = getTermoGame(testId);
   game.revealed = !game.revealed;
+  persistTermoGames();
   renderWorkspace();
 }
 
@@ -356,18 +508,22 @@ function submitTermoGuess(testId) {
   if (evaluation.every((x) => x.status === "exact")) {
     game.revealed = true;
   }
+  persistTermoGames();
   renderWorkspace();
 }
 
 // =========================================================================
-// ITENS DENTRO DO PONTO DE INTERESSE
+// ITENS ASSOCIADOS A TESTES OU ACHADOS DIRETOS DO PONTO
 // =========================================================================
-function renderPoiItemFormHtml(poiId, existingItem) {
-  const formKey = existingItem ? `edit_${existingItem.id}` : `new_${poiId}`;
+function renderPoiItemFormHtml(poiId, existingItem, defaultTestId = null) {
+  const formKey = existingItem
+    ? `edit_${existingItem.id}`
+    : defaultTestId
+      ? `new_${poiId}_test_${defaultTestId}`
+      : `new_${poiId}_direct`;
   const iName = existingItem ? existingItem.name : "";
   const iCat = existingItem ? existingItem.category : "Pista / Documento";
   const iDesc = existingItem ? existingItem.description : "";
-
   return `
     <div class="inline-drawer-form">
       <div class="grid-2" style="margin-bottom:9px;">
@@ -393,7 +549,7 @@ function renderPoiItemFormHtml(poiId, existingItem) {
         <button onclick="cancelAllInlineForms()">Cancelar</button>
         ${existingItem
           ? `<button class="primary" onclick="saveItem(${existingItem.id})">Salvar Alterações</button>`
-          : `<button class="primary" onclick="addItemToPoi(${poiId})">Salvar Item</button>`}
+        : `<button class="primary" onclick="addItemToPoi(${poiId}, ${defaultTestId || "null"})">Salvar Item</button>`}
       </div>
     </div>
   `;
@@ -412,15 +568,25 @@ function getItemVisualMeta(category) {
   return { tag: "PST", cls: "cat-pista", badgeCls: "warning" };
 }
 
-function renderPoiItemCard(i) {
+function getItemTestIds(itemId) {
+  return state.item_tests
+    .filter((link) => link.item_id === itemId)
+    .map((link) => link.test_id)
+    .sort((a, b) => a - b);
+}
+
+function renderPoiItemCard(i, testId = null) {
+  const itemTestIds = getItemTestIds(i.id);
+  const isPrimaryAssociation = testId === null || itemTestIds[0] === testId;
   if (state.editingItemId === i.id) {
+    if (!isPrimaryAssociation) return "";
     return renderPoiItemFormHtml(i.poi_id, i);
   }
 
   const meta = getItemVisualMeta(i.category);
 
   return `
-    <div class="item-ticket-card ${meta.cls} ${i.collected ? "collected" : ""}">
+    <div class="item-ticket-card ${meta.cls} ${i.collected ? "collected" : ""}" data-scene-item-id="${i.id}">
       <div class="item-ticket-main">
         <div class="item-icon-badge mono" title="${esc(i.category)}">${meta.tag}</div>
         <div style="min-width:0; flex:1;">
@@ -437,8 +603,10 @@ function renderPoiItemCard(i) {
         <button class="icon-btn ${i.collected ? "" : "primary"}" onclick="toggleItem(${i.id}, ${i.collected ? 0 : 1})">
           ${i.collected ? "Devolver" : "Coletar"}
         </button>
-        <button class="icon-btn" onclick="toggleEditItem(${i.id})">Editar</button>
-        <button class="icon-btn danger" onclick="deleteEntity('items', ${i.id})">✕</button>
+        ${isPrimaryAssociation ? `
+          <button class="icon-btn" onclick="toggleEditItem(${i.id})">Editar</button>
+          <button class="icon-btn danger" onclick="deleteEntity('items', ${i.id})">✕</button>
+        ` : ""}
       </div>
     </div>
   `;

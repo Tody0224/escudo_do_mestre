@@ -3,13 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ordo Realitas — Escudo do Mestre &amp; Dossiê de Investigação</title>
+  <title>Escudo do Mestre</title>
   <link rel="stylesheet" href="css/themes.css" />
   <link rel="stylesheet" href="css/layout.css" />
   <link rel="stylesheet" href="css/scene.css" />
   <link rel="stylesheet" href="css/sheets.css" />
   <link rel="stylesheet" href="css/dice.css" />
   <link rel="stylesheet" href="css/combat.css" />
+  <link rel="stylesheet" href="css/board.css" />
 </head>
 <body class="theme-morte">
   <!-- =======================================================================
@@ -22,7 +23,7 @@
         <span class="sigil-icon" aria-hidden="true"></span>
         <div class="brand-text">
           <h1>ESCUDO DO MESTRE</h1>
-          <span class="brand-sub mono">Ordem Paranormal II • Arquivo</span>
+          <span class="brand-sub mono">Arquivo de campanha</span>
         </div>
       </div>
       <button class="icon-btn sidebar-collapse-btn" onclick="toggleLeftSidebar()" title="Recolher arquivo lateral" aria-label="Recolher barra lateral">&laquo;</button>
@@ -118,6 +119,7 @@
       </div>
       <div class="topbar-actions">
         <button id="navSceneBtn" class="icon-btn primary" onclick="setMainView('scene')">Investigação</button>
+        <button id="navBoardBtn" class="icon-btn" onclick="setMainView('board')">Tabuleiro</button>
         <button id="navCombatBtn" class="icon-btn" onclick="setMainView('combat')">Combate</button>
         <button id="navRulesBtn" class="icon-btn" onclick="setMainView('rules')">Regras</button>
         <button id="navMechanicsBtn" class="icon-btn" onclick="setMainView('mechanics')">Notas do Caso</button>
@@ -133,7 +135,7 @@
   <!-- =======================================================================
        PAINEL DIREITO: CENTRAL DE DADOS
        ======================================================================= -->
-  <aside id="diceSidebar" class="dice-sidebar" aria-label="Central de Dados">
+  <aside id="diceSidebar" class="dice-sidebar collapsed" aria-label="Central de Dados">
     <div class="dice-header">
       <h2>Central de Dados</h2>
       <button class="icon-btn" onclick="toggleDiceSidebar()" aria-label="Fechar painel de dados">✕</button>
@@ -158,6 +160,7 @@
   <script src="js/campaign_notes.js"></script>
   <script src="js/rules_reference.js"></script>
   <script src="js/dice.js"></script>
+  <script src="js/board.js"></script>
   <script src="js/crud.js"></script>
 </body>
 </html>

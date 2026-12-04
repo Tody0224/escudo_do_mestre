@@ -1,6 +1,246 @@
 // =========================================================================
 // NPCS & AMEAÇAS
 // =========================================================================
+function getNpcAppearancesForStep(sceneNpcs, stepId) {
+  if (stepId === null || stepId === undefined) return sceneNpcs;
+
+  return sceneNpcs.filter((npc) => {
+    const assignedStepIds = state.npc_step_appearances
+      .filter((appearance) => appearance.npc_id === npc.id)
+      .map((appearance) => appearance.step_id);
+    return npc.appearance_mode !== "steps" || assignedStepIds.includes(stepId);
+  });
+}
+
+function renderNpcStepAppearanceFields(
+  sceneId,
+  fieldName,
+  selectedStepIds = [],
+  appearanceMode = "scene"
+) {
+  const steps = getSceneSteps(sceneId);
+  return `
+    <fieldset class="npc-step-appearance">
+      <legend>Onde o NPC aparece</legend>
+      <select
+        id="${fieldName}_mode"
+        onchange="toggleNpcStepOptions('${fieldName}')"
+        aria-label="Escopo da presença do NPC"
+      >
+        <option value="scene" ${appearanceMode !== "steps" ? "selected" : ""}>Em toda a cena</option>
+        <option value="steps" ${appearanceMode === "steps" ? "selected" : ""} ${steps.length ? "" : "disabled"}>
+          Somente nas etapas marcadas
+        </option>
+      </select>
+      <div class="npc-step-appearance-options">
+        ${steps.map((step) => `
+          <label class="npc-step-checkbox" for="${fieldName}_${step.id}">
+            <input
+              id="${fieldName}_${step.id}"
+              type="checkbox"
+              name="${fieldName}"
+              value="${step.id}"
+              ${appearanceMode !== "steps" ? "disabled" : ""}
+              ${selectedStepIds.includes(step.id) ? "checked" : ""}
+            />
+            <span>${esc(step.title)}</span>
+          </label>
+        `).join("")}
+      </div>
+      <small class="npc-step-appearance-help">
+        ${steps.length
+          ? appearanceMode === "steps"
+            ? "Sem etapas marcadas, o NPC não aparece no resumo de nenhuma etapa."
+            : "No modo de cena, as marcações são ignoradas."
+          : "Sem etapas disponíveis; use o modo de cena até criar uma etapa."}
+      </small>
+    </fieldset>
+  `;
+}
+
+function toggleNpcStepOptions(fieldName) {
+  const enabled = $(`${fieldName}_mode`).value === "steps";
+  document.querySelectorAll(`input[name="${fieldName}"]`).forEach((input) => {
+    input.disabled = !enabled;
+  });
+}
+
+function getSelectedNpcStepIds(fieldName) {
+  if ($(`${fieldName}_mode`).value !== "steps") return [];
+  return Array.from(document.querySelectorAll(`input[name="${fieldName}"]:checked`))
+    .map((input) => Number(input.value));
+}
+
+function renderSceneContextRailHtml(sceneId, sceneNpcs, stepNpcs, activeStep) {
+  const visibleNpcs = activeStep ? stepNpcs : sceneNpcs;
+  const scenePois = state.pois.filter((poi) => poi.scene_id === sceneId);
+  const poiById = new Map(scenePois.map((poi) => [poi.id, poi]));
+  const steps = getSceneSteps(sceneId);
+  const stepById = new Map(steps.map((step) => [step.id, step]));
+  const activePoiIds = new Set(
+    activeStep
+      ? scenePois
+          .filter((poi) => poi.step_id === activeStep.id)
+          .map((poi) => poi.id)
+      : []
+  );
+  const sceneItems = activeStep
+    ? state.items.filter(
+        (item) => item.scene_id === sceneId && activePoiIds.has(item.poi_id)
+      )
+    : [];
+  const activeTab = state.activeSceneRailTab === "items" ? "items" : "npcs";
+
+  return `
+    <aside class="scene-npc-rail scene-context-rail" aria-label="Resumo lateral da cena">
+      <div class="scene-rail-tabs" role="group" aria-label="Conteúdo lateral da cena">
+        <button
+          class="scene-rail-tab ${activeTab === "npcs" ? "active" : ""}"
+          aria-pressed="${activeTab === "npcs"}"
+          onclick="setSceneRailTab('npcs')"
+        >
+          <span>NPCs</span>
+          <span class="badge danger mono">${visibleNpcs.length}</span>
+        </button>
+        <button
+          class="scene-rail-tab ${activeTab === "items" ? "active" : ""}"
+          aria-pressed="${activeTab === "items"}"
+          onclick="setSceneRailTab('items')"
+        >
+          <span>Itens / pistas</span>
+          <span class="badge warning mono">${sceneItems.length}</span>
+        </button>
+      </div>
+
+      <div class="scene-rail-panel" aria-live="polite">
+        ${activeTab === "npcs"
+          ? renderSceneNpcRailPanelHtml(sceneNpcs, visibleNpcs, activeStep)
+          : renderSceneItemsRailPanelHtml(sceneItems, poiById, stepById, activeStep)}
+      </div>
+    </aside>
+  `;
+}
+
+function renderSceneNpcRailPanelHtml(sceneNpcs, visibleNpcs, activeStep) {
+  return `
+    <div class="scene-npc-rail-header">
+      <div class="scene-npc-rail-title">
+        <strong>${activeStep ? "NPCs da etapa" : "NPCs da cena"}</strong>
+      </div>
+      <button class="icon-btn" onclick="setSceneFilter('npcs')" title="Abrir fichas completas">
+        Gerenciar
+      </button>
+    </div>
+
+    ${visibleNpcs.length ? `
+      <div class="npc-quick-list">
+        ${visibleNpcs.map((npc) => renderNpcQuickCardHtml(npc)).join("")}
+      </div>
+    ` : sceneNpcs.length ? `
+      <div class="npc-quick-empty">
+        <span>Nenhum NPC vinculado a esta etapa.</span>
+      </div>
+    ` : `
+      <div class="npc-quick-empty">
+        <span>Nenhum NPC cadastrado nesta cena.</span>
+        <button class="primary icon-btn" onclick="state.sceneSectionFilter = 'npcs'; state.showNewNpcForm = true; renderWorkspace();">
+          + Adicionar NPC
+        </button>
+      </div>
+    `}
+  `;
+}
+
+function renderSceneItemsRailPanelHtml(sceneItems, poiById, stepById, activeStep) {
+  const emptyMessage = activeStep
+    ? "Nenhum item ou pista nesta etapa."
+    : "Selecione uma etapa para ver seus itens e pistas.";
+
+  return `
+    <div class="scene-rail-panel-heading">
+      <strong>Itens e pistas da etapa</strong>
+      <span class="scene-rail-panel-hint">
+        ${activeStep ? `Etapa: ${esc(activeStep.title)}` : "Selecione uma etapa"}
+      </span>
+    </div>
+
+    ${sceneItems.length ? `
+      <div class="scene-item-quick-list">
+        ${sceneItems.map((item) => {
+          const poi = poiById.get(item.poi_id);
+          const step = poi ? stepById.get(poi.step_id) : null;
+          return renderSceneItemQuickCardHtml(item, poi, step);
+        }).join("")}
+      </div>
+    ` : `
+      <div class="npc-quick-empty">
+        <span>${emptyMessage}</span>
+      </div>
+    `}
+  `;
+}
+
+function renderSceneItemQuickCardHtml(item, poi, step) {
+  const meta = getItemVisualMeta(item.category);
+  const locationParts = [step?.title, poi?.title].filter(Boolean);
+  const location = locationParts.join(" · ") || "Sem vínculo com ponto de interesse";
+
+  return `
+    <article class="scene-item-quick-card ${meta.cls} ${item.collected ? "collected" : ""}">
+      <div class="scene-item-quick-meta">
+        <span class="badge ${meta.badgeCls}">${esc(item.category)}</span>
+        ${item.collected ? `<span class="badge success">Coletado</span>` : ""}
+      </div>
+      <strong class="scene-item-quick-title">${esc(item.name)}</strong>
+      <span class="scene-item-quick-location">${esc(location)}</span>
+      ${item.description ? `<p class="scene-item-quick-description">${esc(item.description)}</p>` : ""}
+      <div class="scene-item-quick-actions">
+        <button
+          class="icon-btn ${item.collected ? "" : "primary"}"
+          onclick="toggleItem(${item.id}, ${item.collected ? 0 : 1})"
+        >
+          ${item.collected ? "Devolver" : "Coletar"}
+        </button>
+        ${poi && step ? `
+          <button
+            class="icon-btn"
+            title="Abrir ${esc(poi.title)}"
+            onclick="openPoiInScene(${step.id}, ${poi.id})"
+          >Abrir ponto</button>
+        ` : ""}
+      </div>
+    </article>
+  `;
+}
+
+function renderNpcQuickCardHtml(n) {
+  const hpPct = n.hp_max > 0 ? Math.max(0, Math.min(100, Math.round((n.hp_current / n.hp_max) * 100))) : 0;
+  const pdPct = n.pd_max > 0 ? Math.max(0, Math.min(100, Math.round((n.pd_current / n.pd_max) * 100))) : 0;
+  const roleBadgeCls = n.role === "Inimigo" || n.role === "Criatura" ? "danger" : n.role === "Aliado" ? "success" : "warning";
+
+  return `
+    <article class="npc-quick-card">
+      <div class="npc-quick-card-title">
+        <strong title="${esc(n.name)}">${esc(n.name)}</strong>
+        <span class="badge ${roleBadgeCls}">${esc(n.role)}</span>
+      </div>
+      ${n.location ? `<div class="npc-quick-location">${esc(n.location)}</div>` : ""}
+      <div class="npc-quick-vital">
+        <div class="npc-quick-vital-label">
+          <span>PV</span><span class="mono">${n.hp_current} / ${n.hp_max}</span>
+        </div>
+        <div class="npc-vital-bar-track"><div class="npc-vital-bar-fill hp" style="width:${hpPct}%;"></div></div>
+      </div>
+      <div class="npc-quick-vital">
+        <div class="npc-quick-vital-label">
+          <span>PD</span><span class="mono">${n.pd_current} / ${n.pd_max}</span>
+        </div>
+        <div class="npc-vital-bar-track"><div class="npc-vital-bar-fill pd" style="width:${pdPct}%;"></div></div>
+      </div>
+    </article>
+  `;
+}
+
 function renderNewNpcFormHtml() {
   return `
     <div class="inline-drawer-form">
@@ -37,6 +277,8 @@ function renderNewNpcFormHtml() {
           <input id="npcDescription" placeholder="Ex: Homem pálido de sobretudo, fala baixo e evita contato visual..." />
         </div>
       </div>
+
+      ${renderNpcStepAppearanceFields(getActiveScene()?.id, "newNpcStepId")}
 
       <div class="grid-3" style="margin-bottom:10px;">
         <div>
@@ -101,6 +343,9 @@ function renderNewNpcFormHtml() {
 
 function renderNpcCardHtml(n) {
   const skills = parseSkills(n.skills_json);
+  const npcStepIds = state.npc_step_appearances
+    .filter((appearance) => appearance.npc_id === n.id)
+    .map((appearance) => appearance.step_id);
   const trainedSkills = ORDEM_SKILLS_META.filter(s => (skills[s.key] || 4) > 4);
   const isEditing = state.editingNpcId === n.id;
 
@@ -110,7 +355,7 @@ function renderNpcCardHtml(n) {
   const pdPct = n.pd_max > 0 ? Math.max(0, Math.min(100, Math.round((n.pd_current / n.pd_max) * 100))) : 0;
 
   return `
-    <div class="npc-dossier-card ${roleCls}">
+    <div class="npc-dossier-card ${roleCls}" id="npc-card-${n.id}">
       <div class="npc-dossier-header">
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <strong class="npc-dossier-name">${esc(n.name)}</strong>
@@ -198,10 +443,14 @@ function renderNpcCardHtml(n) {
               </div>
             </div>
 
-            <div class="grid-2" style="margin-bottom:10px;">
+            <div class="grid-3" style="margin-bottom:10px;">
               <div>
-                <label>Localização / Onde Encontrar</label>
-                <input id="editNpcLocation_${n.id}" value="${esc(n.location || "")}" placeholder="Ex: Porão, Sala 04..." />
+                <label>PV Máximo</label>
+                <input id="editNpcHpMax_${n.id}" type="number" min="1" value="${n.hp_max || 1}" />
+              </div>
+              <div>
+                <label>PD Máximo</label>
+                <input id="editNpcPdMax_${n.id}" type="number" min="0" value="${n.pd_max ?? 0}" />
               </div>
               <div>
                 <label>Redução de Dano (RD)</label>
@@ -210,9 +459,21 @@ function renderNpcCardHtml(n) {
             </div>
 
             <div style="margin-bottom:10px;">
+              <label>Localização / Onde Encontrar</label>
+              <input id="editNpcLocation_${n.id}" value="${esc(n.location || "")}" placeholder="Ex: Porão, Sala 04..." />
+            </div>
+
+            <div style="margin-bottom:10px;">
               <label>Descrição / Aparência &amp; Comportamento</label>
               <textarea id="editNpcDescription_${n.id}" rows="2" placeholder="Aparência, trejeitos, motivação...">${esc(n.description || "")}</textarea>
             </div>
+
+            ${renderNpcStepAppearanceFields(
+              n.scene_id,
+              `editNpcStepId_${n.id}`,
+              npcStepIds,
+              n.appearance_mode
+            )}
 
             <div class="grid-3" style="margin-bottom:10px;">
               <div>

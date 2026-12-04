@@ -214,6 +214,27 @@ label {
   max-width: 78ch;
 }
 
+.narration-box.clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.narration-toggle-btn {
+  margin-top: 7px;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.narration-toggle-btn:hover {
+  text-decoration: underline;
+}
+
 .step-pois-wrapper {
   margin-top: 20px;
   padding-top: 18px;
@@ -237,21 +258,93 @@ label {
   color: var(--text-secondary);
 }
 
+.poi-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 0 0 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: thin;
+}
+
+.poi-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  max-width: 280px;
+  padding: 7px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 650;
+  transition: all 0.15s ease;
+}
+
+.poi-tab-btn:hover {
+  border-color: var(--border-accent);
+  color: var(--text);
+  background: var(--surface-elevated);
+}
+
+.poi-tab-btn.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 800;
+}
+
+.poi-tab-btn.discovered:not(.active) {
+  border-bottom: 2px solid var(--success);
+}
+
+.poi-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.poi-tab-panel > .poi-card {
+  margin-bottom: 0;
+}
+
+.poi-tab-panel {
+  padding: 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-sm);
+}
+
+.poi-tab-panel.poi-local {
+  border-left: 4px solid var(--poi-local);
+}
+
+.poi-tab-panel.poi-objeto {
+  border-left: 4px solid var(--poi-objeto);
+}
+
 /* =========================================================================
    2. PONTOS DE INTERESSE (LOCAL DE INVESTIGAÇÃO vs OBJETO / PISTA)
    ========================================================================= */
 .poi-card {
   border-radius: var(--radius-lg);
-  margin-bottom: 20px;
+  margin-bottom: 0;
   overflow: hidden;
   background: linear-gradient(180deg, var(--surface) 0%, var(--surface-alt) 100%);
   border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-sm);
+  border-top: 3px solid var(--border-accent);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.16);
 }
 
 /* LOCAL: Painel Azul/Ciano limpo */
 .poi-card.poi-local {
   border-left: 4px solid var(--poi-local);
+  border-top-color: var(--poi-local);
 }
 
 .poi-card.poi-local .poi-card-header {
@@ -262,6 +355,7 @@ label {
 /* OBJETO: Card Âmbar limpo (sem borda tracejada poluída) */
 .poi-card.poi-objeto {
   border-left: 4px solid var(--poi-objeto);
+  border-top-color: var(--poi-objeto);
 }
 
 .poi-card.poi-objeto .poi-card-header {
@@ -304,14 +398,65 @@ label {
 .poi-children-stack {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
   margin-top: 12px;
 }
 
 .poi-zone-block {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding: 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-elevated);
+}
+
+.scene-unassigned-content {
+  margin-top: 20px;
+  padding: 14px;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.scene-unassigned-content .section-header-bar {
+  margin-bottom: 8px;
+}
+
+.scene-unassigned-help {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.scene-unassigned-entry {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.scene-unassigned-link {
+  display: grid;
+  grid-template-columns: minmax(0, 190px) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-alt);
+}
+
+.scene-unassigned-link label {
+  margin: 0;
+}
+
+.scene-unassigned-link select {
+  max-width: 420px;
+  padding: 6px 9px;
+  font-size: 13px;
 }
 
 .poi-child-header {
@@ -332,6 +477,18 @@ label {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+@media (max-width: 520px) {
+  .scene-unassigned-link {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container scene-column (max-width: 440px) {
+  .scene-unassigned-link {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* =========================================================================
@@ -376,6 +533,60 @@ label {
 
 .test-card-body {
   padding: 14px 16px;
+}
+
+.test-items-block {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.test-items-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.test-items-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.test-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.test-items-empty {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.test-item-link-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.test-item-link-form select {
+  min-width: 0;
+  flex: 1;
+}
+
+@media (max-width: 520px) {
+  .test-items-header,
+  .test-item-link-form {
+    align-items: stretch;
+    flex-direction: column;
+  }
 }
 
 .test-action-desc {

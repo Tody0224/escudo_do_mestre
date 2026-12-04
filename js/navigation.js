@@ -2,20 +2,29 @@
 // RENDERIZAÇÃO PRINCIPAL E NAVEGAÇÃO ENTRE ABAS
 // =========================================================================
 function setMainView(mode) {
+  if (mode === "board" && state.viewMode !== "board") {
+    state.boardMode = "overview";
+    state.boardSelection = null;
+  }
   state.viewMode = mode;
   renderAll();
 }
 
 function renderAll() {
-  if (state.viewMode === "flowchart") {
-    state.viewMode = "scene";
-  }
+  if (state.viewMode !== "board") state.boardGameMode = false;
+  document.body.classList.toggle(
+    "board-game-mode",
+    state.viewMode === "board" && state.boardGameMode
+  );
   renderSidebar();
+  syncBoardSounds();
   updateTopBreadcrumb();
   updateTopNavButtons();
 
   if (state.viewMode === "combat") {
     renderCombatWorkspace();
+  } else if (state.viewMode === "board") {
+    renderBoardWorkspace();
   } else if (state.viewMode === "rules") {
     renderRulesReferenceWorkspace();
   } else if (state.viewMode === "mechanics") {
@@ -30,6 +39,9 @@ function renderAll() {
 
 function updateTopNavButtons() {
   $("navSceneBtn").classList.toggle("primary", state.viewMode === "scene");
+  if ($("navBoardBtn")) {
+    $("navBoardBtn").classList.toggle("primary", state.viewMode === "board");
+  }
   if ($("navCombatBtn")) {
     $("navCombatBtn").classList.toggle("primary", state.viewMode === "combat");
   }
@@ -47,12 +59,19 @@ function updateTopBreadcrumb() {
   const camp = state.campaigns.find((c) => c.id === state.activeCampaignId);
   const scene = getActiveScene();
   if (!camp) {
-    el.textContent = "Escudo do Mestre • Ordem Paranormal II";
+    el.textContent = "Escudo do Mestre";
     return;
   }
   if (state.viewMode === "combat") {
     const cs = getCombatState();
     el.textContent = `${camp.name} / Rastreador de Combate • Rodada ${cs.round || 1} (${cs.participants.length} combatentes)`;
+    return;
+  }
+  if (state.viewMode === "board") {
+    const sceneName = state.boardMode === "map"
+      ? state.scenes.find((candidate) => candidate.id === state.boardSceneId)?.title
+      : null;
+    el.textContent = `${camp.name} / Tabuleiro${sceneName ? ` / ${sceneName}` : ""}`;
     return;
   }
   if (state.viewMode === "rules") {
