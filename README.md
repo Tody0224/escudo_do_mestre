@@ -6,7 +6,7 @@ Aplicação local para organizar campanhas de RPG de mesa. Reúne cenas e etapas
 
 - Python 3.8 ou superior
 - Navegador moderno
-- PyInstaller (opcional, apenas para gerar o executável)
+- GNU Make
 
 O servidor e a aplicação não precisam de dependências Python externas para uso normal.
 
@@ -38,28 +38,24 @@ Se o navegador bloquear a reprodução automática com som, o vídeo começa sem
 2. Na pasta do projeto, execute:
 
    ```powershell
-   python server.py
+   make run
    ```
+
+   O comando cria a `.venv`, instala as dependências listadas em
+   `requirements.txt` caso sejam necessárias e inicia a aplicação com o
+   Python desse ambiente.
 
 3. Acesse <http://127.0.0.1:8000>. O servidor também tenta abrir o endereço no navegador.
 4. Para encerrar, pressione `Ctrl+C` no terminal.
+
+Para remover o ambiente virtual e os caches Python, execute `make clean`. O
+comando não apaga o banco de dados nem outros dados locais.
 
 Os dados são salvos em `escudo_mestre.db`, criado ao lado do servidor na primeira execução. Esse banco contém os dados das campanhas e não é versionado; faça cópias de segurança se necessário.
 
 ## Exportar e transferir campanhas
 
 Use **Backup completo (sem vídeos e áudios)** para transferir a campanha. O arquivo inclui fichas, retratos, mapas, imagens personalizadas de tokens, imagens de impacto, estado do rastreador de combate e progresso do Termo; ao importar, os vínculos com agentes, NPCs, cenas e conteúdo são remapeados para os novos IDs. Vídeos e áudios precisam ser adicionados novamente após a importação. O JSON enxuto para IA omite imagens e campos vazios, então não deve ser usado como backup fiel.
-
-## Gerar executável para Windows
-
-Execute `GERAR_EXE.bat` em um terminal ou com duplo clique. O script instala/atualiza o PyInstaller e gera `dist\EscudoDoMestre.exe`.
-
-- Para manter dados existentes, coloque `escudo_mestre.db` ao lado do executável.
-- Sem um banco existente, a aplicação cria um banco novo na primeira execução.
-
-### Aviso do Windows Smart App Control
-
-O executável gerado pelo script ainda não possui assinatura digital. O Smart App Control pode bloquear aplicativos sem uma assinatura confiável e não oferece uma exceção para liberar apenas um arquivo. Para uso próprio, execute `python server.py`; para distribuir o `.exe`, assine-o com um certificado de assinatura de código confiável. Não desative a proteção do Windows apenas para executar um binário desconhecido.
 
 ## Testes
 
@@ -85,8 +81,9 @@ python -m unittest discover -s tests -v
 ├── js/                       # Estado, interface e funcionalidades, incluindo o tabuleiro
 ├── assets/                   # Recursos visuais
 ├── tests/                    # Testes automatizados
-├── AGENTS.md                 # Convenções para manutenção assistida
-└── GERAR_EXE.bat             # Empacotamento para Windows
+├── Makefile                  # Criação do ambiente e comandos de execução
+├── requirements.txt          # Dependências Python externas
+└── AGENTS.md                 # Convenções para manutenção assistida
 ```
 
 ## Dados e privacidade

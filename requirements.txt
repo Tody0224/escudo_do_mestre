@@ -1,0 +1,2 @@
+# A aplicação utiliza somente a biblioteca padrão do Python.
+# Adicione nesta lista as dependências externas que forem necessárias.

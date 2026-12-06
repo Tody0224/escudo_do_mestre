@@ -1,10 +1,6 @@
 import os
-import sys
 
-if getattr(sys, "frozen", False):
-    APP_DIR = os.path.dirname(sys.executable)
-else:
-    APP_DIR = os.path.dirname(os.path.abspath(__file__))
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
 
 DB_PATH = os.path.join(APP_DIR, "escudo_mestre.db")
 HOST = "127.0.0.1"

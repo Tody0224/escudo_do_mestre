@@ -11,12 +11,6 @@ venv/
 env/
 ENV/
 
-# Empacotamento / Executáveis (PyInstaller)
-build/
-dist/
-*.spec
-*.exe
-
 # Banco de Dados Local (evita subir dados pessoais de campanha)
 *.db
 *.sqlite

@@ -22,7 +22,7 @@
 - Tokens de agentes devem pertencer à campanha do mapa; tokens de NPCs e marcadores de pontos/itens devem pertencer à cena. Marcadores de cena só podem apontar para outra cena da mesma campanha.
 - Preserve mapas, grade, posições de tokens/marcadores e transições na exportação/importação completa da campanha; valide imagens como PNG, JPEG ou WebP.
 - Não reatribua silenciosamente conteúdo importado sem vínculo; mantenha-o visível para associação manual.
-- Preserve o uso de dependências da biblioteca padrão em tempo de execução; PyInstaller é opcional para empacotar.
+- Preserve o uso de dependências da biblioteca padrão em tempo de execução.
 - Mantenha textos de interface e documentação em português brasileiro.
 
 ## Verificação
@@ -31,4 +31,4 @@
 - Sintaxe Python: `python -m py_compile server.py config.py database.py routes_get.py routes_post.py routes_update_delete.py scene_relations.py board_relations.py`
 - Sintaxe JavaScript: `node --check js\<arquivo>.js`
 
-Não use `escudo_mestre.db`, arquivos de build ou dados locais como fixtures de teste.
+Não use `escudo_mestre.db` ou outros dados locais como fixtures de teste.
