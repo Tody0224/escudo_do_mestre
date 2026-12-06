@@ -3,11 +3,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import database
-from database import get_db
-from routes_get import fetch_all_data
-from routes_post import handle_post
-from routes_update_delete import handle_delete, handle_put
+from app import database
+from app.database import get_db
+from app.routes_get import fetch_all_data
+from app.routes_post import handle_post
+from app.routes_update_delete import handle_delete, handle_put
 
 
 class SceneFlowTests(unittest.TestCase):

@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import database
+from app import database
 
 
 class DatabaseTests(unittest.TestCase):

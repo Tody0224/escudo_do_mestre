@@ -10,13 +10,13 @@ from http.server import ThreadingHTTPServer
 from unittest.mock import patch
 from urllib.parse import urlencode
 
-import database
-from board_relations import MAX_STREAMED_VIDEO_BYTES, VIDEO_CHUNK_BYTES
-from config import HOST
-from database import get_db
-from routes_get import fetch_all_data, fetch_campaign_board_assets, fetch_scene_media
-from routes_post import handle_post, store_campaign_sound, store_scene_video
-from server import GMRequestHandler
+from app import database
+from app.board_relations import MAX_STREAMED_VIDEO_BYTES, VIDEO_CHUNK_BYTES
+from app.config import HOST
+from app.database import get_db
+from app.routes_get import fetch_all_data, fetch_campaign_board_assets, fetch_scene_media
+from app.routes_post import handle_post, store_campaign_sound, store_scene_video
+from app.server import GMRequestHandler
 
 
 class VideoStreamTests(unittest.TestCase):

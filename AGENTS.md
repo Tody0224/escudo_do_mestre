@@ -4,9 +4,9 @@
 
 - Aplicação local de campanha: backend Python com biblioteca padrão, SQLite e interface HTML/CSS/JavaScript sem framework.
 - O servidor deve continuar vinculado a `127.0.0.1` por padrão.
-- `server.py` expõe a API e os recursos estáticos; `database.py` controla conexões e schema.
-- `routes_get.py`, `routes_post.py` e `routes_update_delete.py` implementam operações da API.
-- `js/state.js` mantém o estado e a função `api`; os outros arquivos em `js/` renderizam as telas e ações.
+- `server.py` inicia a aplicação; `app/server.py` expõe a API e os recursos estáticos, e `app/database.py` controla conexões e schema.
+- `app/routes_get.py`, `app/routes_post.py` e `app/routes_update_delete.py` implementam operações da API.
+- `web/js/state.js` mantém o estado e a função `api`; os outros arquivos em `web/js/` renderizam as telas e ações.
 
 ## Regras para mudanças
 
@@ -28,7 +28,7 @@
 ## Verificação
 
 - Testes: `python -m unittest discover -s tests -v`
-- Sintaxe Python: `python -m py_compile server.py config.py database.py routes_get.py routes_post.py routes_update_delete.py scene_relations.py board_relations.py`
-- Sintaxe JavaScript: `node --check js\<arquivo>.js`
+- Sintaxe Python: `python -m compileall -q server.py app`
+- Sintaxe JavaScript: `node --check web\js\<arquivo>.js`
 
 Não use `escudo_mestre.db` ou outros dados locais como fixtures de teste.

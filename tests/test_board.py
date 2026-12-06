@@ -4,17 +4,16 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import database
-import board_relations
-from database import get_db
-from routes_get import (
+from app import board_relations, database
+from app.database import get_db
+from app.routes_get import (
     fetch_all_data,
     fetch_board_scene_assets,
     fetch_campaign_board_assets,
     fetch_scene_media,
 )
-from routes_post import handle_post
-from routes_update_delete import handle_delete, handle_put
+from app.routes_post import handle_post
+from app.routes_update_delete import handle_delete, handle_put
 
 
 PNG_DATA_URL = (

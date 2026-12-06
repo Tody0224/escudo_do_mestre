@@ -1,5 +1,5 @@
 import json
-from board_relations import (
+from .board_relations import (
     MAX_STREAMED_VIDEO_BYTES,
     VIDEO_CHUNK_BYTES,
     normalize_boolean,
@@ -12,8 +12,8 @@ from board_relations import (
     valid_video_signature,
     valid_sound_signature,
 )
-from database import get_db
-from scene_relations import (
+from .database import get_db
+from .scene_relations import (
     normalize_id,
     replace_item_tests,
     replace_npc_step_appearances,

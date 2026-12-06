@@ -1,4 +1,4 @@
-from database import get_db, rows_to_dicts
+from .database import get_db, rows_to_dicts
 
 
 def fetch_all_data():

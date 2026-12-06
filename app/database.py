@@ -1,6 +1,6 @@
 from contextlib import contextmanager
 import sqlite3
-from config import DB_PATH
+from .config import DB_PATH
 
 
 @contextmanager

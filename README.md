@@ -69,18 +69,9 @@ python -m unittest discover -s tests -v
 
 ```text
 ├── server.py                 # Servidor HTTP local e API
-├── config.py                 # Endereço do servidor e caminho do banco
-├── database.py               # Inicialização e estrutura SQLite
-├── routes_get.py             # Rotas de leitura da API
-├── routes_post.py            # Rotas de criação da API
-├── routes_update_delete.py   # Rotas de atualização e exclusão da API
-├── scene_relations.py        # Validação dos vínculos entre cena, etapa, POI e NPC
-├── board_relations.py        # Validação de fichas, marcadores e imagens do tabuleiro
-├── index.html                # Interface principal
-├── css/                      # Estilos da aplicação, incluindo o tabuleiro
-├── js/                       # Estado, interface e funcionalidades, incluindo o tabuleiro
-├── assets/                   # Recursos visuais
-├── tests/                    # Testes automatizados
+├── app/                      # Backend, banco, rotas e regras do servidor
+├── web/                      # Interface, estilos, scripts e recursos visuais
+├── tests/                    # Testes Python e JavaScript
 ├── Makefile                  # Criação do ambiente e comandos de execução
 ├── requirements.txt          # Dependências Python externas
 └── AGENTS.md                 # Convenções para manutenção assistida

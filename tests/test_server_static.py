@@ -5,8 +5,8 @@ import unittest
 from http.server import ThreadingHTTPServer
 from unittest.mock import patch
 
-from config import HOST
-from server import GMRequestHandler, STATIC_DIR
+from app.config import HOST
+from app.server import GMRequestHandler, STATIC_DIR
 
 
 class ApiRequestSecurityTests(unittest.TestCase):
@@ -92,7 +92,7 @@ class ApiRequestSecurityTests(unittest.TestCase):
         )
 
     def test_api_accepts_same_origin_json_writes(self):
-        with patch("server.handle_post", return_value=({"ok": True}, 201)):
+        with patch("app.server.handle_post", return_value=({"ok": True}, 201)):
             status = self.request(
                 "POST",
                 "/api/campaigns",
@@ -105,7 +105,7 @@ class ApiRequestSecurityTests(unittest.TestCase):
         self.assertEqual(status, 201)
 
     def test_api_accepts_local_reads_without_origin(self):
-        with patch("server.fetch_all_data", return_value={"campaigns": []}):
+        with patch("app.server.fetch_all_data", return_value={"campaigns": []}):
             status = self.request(
                 "GET",
                 "/api/data",
@@ -116,14 +116,14 @@ class ApiRequestSecurityTests(unittest.TestCase):
     def test_board_asset_routes_accept_local_reads(self):
         headers = {"Host": f"{HOST}:{self.server.server_port}"}
         with patch(
-            "server.fetch_board_scene_assets",
+            "app.server.fetch_board_scene_assets",
             return_value=({"map_image_data": "", "token_images": {}}, 200),
         ):
             scene_status = self.request(
                 "GET", "/api/board/scenes/7/assets", headers
             )
         with patch(
-            "server.fetch_campaign_board_assets",
+            "app.server.fetch_campaign_board_assets",
             return_value=({"scene_maps": {}, "token_images": {}}, 200),
         ):
             campaign_status = self.request(

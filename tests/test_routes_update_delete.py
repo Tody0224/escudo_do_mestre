@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import database
-from routes_update_delete import handle_put, parse_record_route
+from app import database
+from app.routes_update_delete import handle_put, parse_record_route
 
 
 class UpdateRouteTests(unittest.TestCase):

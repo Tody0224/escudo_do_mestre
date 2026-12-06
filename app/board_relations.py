@@ -3,7 +3,7 @@ import binascii
 import math
 import re
 
-from scene_relations import normalize_id
+from .scene_relations import normalize_id
 
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 MAX_VIDEO_BYTES = 256 * 1024 * 1024

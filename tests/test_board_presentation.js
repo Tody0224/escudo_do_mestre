@@ -34,7 +34,7 @@ function createBoardContext() {
     alert(message) { alerts.push(message); }
   });
   vm.runInContext(
-    fs.readFileSync(path.join(__dirname, "..", "js", "board.js"), "utf8"),
+    fs.readFileSync(path.join(__dirname, "..", "web", "js", "board.js"), "utf8"),
     context
   );
   vm.runInContext("renderAll = () => {}", context);

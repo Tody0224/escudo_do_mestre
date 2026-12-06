@@ -1,5 +1,5 @@
 import json
-from board_relations import (
+from .board_relations import (
     normalize_board_offset,
     normalize_boolean,
     normalize_coordinate,
@@ -8,9 +8,9 @@ from board_relations import (
     validate_board_marker,
     validate_board_token,
 )
-from config import ALLOWED_TABLES
-from database import get_db
-from scene_relations import (
+from .config import ALLOWED_TABLES
+from .database import get_db
+from .scene_relations import (
     normalize_id,
     replace_item_tests,
     replace_npc_step_appearances,

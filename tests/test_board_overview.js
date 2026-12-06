@@ -43,7 +43,7 @@ function createOverview() {
     esc: (value) => String(value),
     api: async (...args) => { writes.push(args); }
   });
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "board.js"), "utf8"), context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "web", "js", "board.js"), "utf8"), context);
   return { context, state, stage, scroll, main, listeners, classes, writes };
 }
 
