@@ -431,3 +431,9 @@
     grid-template-columns: 1fr;
   }
 }
+
+@container workbench (max-width: 900px) {
+  .combat-split-grid {
+    grid-template-columns: 1fr;
+  }
+}

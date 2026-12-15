@@ -1080,9 +1080,6 @@ export async function handlePost(routePath: string, body: unknown, user: DbUser)
     }
 
     if (routePath === '/api/campaigns') {
-      if (user.role !== 'mestre') {
-        throw new HttpError(403, 'Apenas usuários no modo Mestre podem criar campanhas.');
-      }
       if (typeof body.name !== 'string' || !body.name.trim()) {
         throw new HttpError(400, 'Informe o nome da campanha.');
       }
@@ -1106,9 +1103,6 @@ export async function handlePost(routePath: string, body: unknown, user: DbUser)
     }
 
     if (routePath === '/api/campaigns/import') {
-      if (user.role !== 'mestre') {
-        throw new HttpError(403, 'Apenas usuários no modo Mestre podem importar campanhas.');
-      }
       return await importCampaign(body, user);
     }
 

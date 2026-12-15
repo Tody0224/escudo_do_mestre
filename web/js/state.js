@@ -214,9 +214,8 @@ function isActiveCampaignOwner() {
 
 function isPlayerView() {
   if (state.viewAsPlayer) return true;
-  if (state.authUser && state.authUser.role === "player") return true;
   const camp = getActiveCampaign();
-  if (camp && camp.member_role === "player") return true;
+  if (camp && !camp.is_owner) return true;
   return false;
 }
 
@@ -248,10 +247,7 @@ async function api(path, method = "GET", body = null, contentType = "application
   }
 
   let requestPath = path;
-  if (
-    requestPath === "/api/data" &&
-    (state.viewAsPlayer || state.authUser?.role === "player")
-  ) {
+  if (requestPath === "/api/data" && state.viewAsPlayer) {
     requestPath = "/api/data?viewAs=player";
   }
 

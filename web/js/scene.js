@@ -18,19 +18,19 @@ function renderWorkspace() {
     main.innerHTML = playerView
       ? `
       <div class="empty-state">
-        <h2>NENHUMA CAMPANHA ATIVA</h2>
-        <p>Informe o código de convite compartilhado pelo Mestre para entrar na campanha.</p>
+        <h2>Nenhuma campanha ativa</h2>
+        <p>Informe o código de convite compartilhado pelo Mestre para entrar na mesa.</p>
         <div class="player-join-inline-box">
-          <input id="sceneEmptyJoinCode" placeholder="Código de convite (ex: AB12CD)" maxlength="16" aria-label="Código de convite da campanha" />
-          <button class="primary" onclick="joinCampaignByCode($('sceneEmptyJoinCode').value)">Entrar na Campanha</button>
+          <input id="sceneEmptyJoinCode" placeholder="Código (ex: AB12CD34)" maxlength="16" aria-label="Código de convite da campanha" />
+          <button class="primary" onclick="joinCampaignByCode($('sceneEmptyJoinCode').value)">Entrar</button>
         </div>
       </div>
     `
       : `
       <div class="empty-state">
-        <h2>NENHUMA CAMPANHA ATIVA</h2>
-        <p>Crie uma campanha na barra lateral para estruturar suas cenas, etapas, pontos de interesse, testes e itens.</p>
-        <button class="primary" onclick="createCampaign()">+ Criar Primeira Campanha</button>
+        <h2>Nenhuma campanha ativa</h2>
+        <p>Crie sua primeira campanha para organizar cenas, pistas, fichas e combate.</p>
+        <button class="primary" onclick="createCampaign()">+ Criar campanha</button>
       </div>
     `;
     return;
@@ -49,15 +49,15 @@ function renderWorkspace() {
     main.innerHTML = playerView
       ? `
       <div class="empty-state">
-        <h2>AGUARDANDO CENAS DO MESTRE</h2>
+        <h2>Nenhuma cena disponível</h2>
         <p>O Mestre ainda não liberou cenas nesta campanha.</p>
       </div>
     `
       : `
       <div class="empty-state">
-        <h2>CAMPANHA SEM CENAS SELECIONADAS</h2>
-        <p>Adicione uma cena para organizar as etapas, pontos de interesse, testes e itens da sessão.</p>
-        <button class="primary" onclick="createScene()">+ Criar Nova Cena</button>
+        <h2>Campanha sem cenas</h2>
+        <p>Crie uma cena para adicionar etapas, pontos de interesse, testes e pistas.</p>
+        <button class="primary" onclick="createScene()">+ Nova cena</button>
       </div>
     `;
     return;
@@ -101,69 +101,78 @@ function renderWorkspace() {
     sheetFilter: null
   };
 
+  const unassignedHtml = !playerView ? renderUnassignedSceneContentHtml(scene, sceneSteps) : "";
+  const isCockpitMode = showEtapas && !unassignedHtml;
+
   preserveScrollAround(() => {
     main.innerHTML = `
     <div class="scene-topbar">
       <div class="scene-title-row">
-        <span class="dossier-tag mono">CENA</span>
+        <span class="dossier-tag">Cena</span>
         <input id="sceneTitleInput" class="scene-title-input" value="${esc(scene.title)}" ${playerView ? "readonly" : `onchange="updateSceneTitle(this.value)"`} />
       </div>
 
       <div class="scene-view-pills">
-        <button class="pill-btn ${f === "etapas" ? "active" : ""}" onclick="setSceneFilter('etapas')">
-          Etapas & Pontos de Interesse (${sceneSteps.length})
+        <button class="pill-btn scene-mode-tab ${f === "etapas" ? "active" : ""}" onclick="setSceneFilter('etapas')">
+          Etapas (${sceneSteps.length})
         </button>
-        <button class="pill-btn ${f === "npcs" ? "active" : ""}" onclick="setSceneFilter('npcs')">
-          NPCs & Ameaças (${sceneNpcs.length})
+        <button class="pill-btn scene-mode-tab ${f === "npcs" ? "active" : ""}" onclick="setSceneFilter('npcs')">
+          NPCs (${sceneNpcs.length})
         </button>
-        <button class="pill-btn" onclick="openSceneBoard(${scene.id})" title="Abrir o mapa e os tokens desta cena">
-          Abrir no Tabuleiro
+        <button class="pill-btn scene-action-pill" onclick="openSceneBoard(${scene.id})" title="Abrir mapa e tokens desta cena">
+          Tabuleiro
         </button>
         ${!playerView ? `
-          <button class="pill-btn" style="margin-left:auto; border-color:var(--border-accent); color:var(--primary);" onclick="loadSceneEncounterIntoCombat(false); setMainView('combat');" title="Levar os Agentes e NPCs desta cena para o Rastreador de Combate">
-            ⚔ Abrir no Rastreador de Combate
+          <button class="pill-btn accent scene-action-pill" onclick="loadSceneEncounterIntoCombat(false); setMainView('combat');" title="Enviar agentes e NPCs desta cena ao combate">
+            Combate
           </button>
         ` : ""}
       </div>
     </div>
 
-    <div class="scene-scroll-body">
+    <div class="scene-scroll-body ${isCockpitMode ? "scene-cockpit-mode" : ""}">
       <div class="scene-workspace-grid ${showNpcs ? "npc-management-only" : ""}">
       ${showEtapas ? `
         <section class="scene-main-column">
-          <div class="step-tabs-bar">
+          <div class="step-tabs-bar" role="tablist" aria-label="Etapas da cena">
             ${sceneSteps.map((st, idx) => {
               const isActive = st.id === state.activeStepId;
               return `
                 <button
                   class="step-tab-btn ${isActive ? "active" : ""} ${st.completed ? "completed" : ""}"
+                  role="tab"
+                  aria-selected="${isActive}"
                   onclick="selectStepTab(${st.id})"
                   title="${esc(st.title)}"
                 >
-                  <span class="mono" style="opacity:0.75;">#${idx + 1}</span>
+                  <span class="mono step-tab-idx">${idx + 1}</span>
                   <span class="step-tab-label">${esc(st.title)}</span>
-                  ${st.completed ? `<span style="color:var(--success); font-weight:800;">✓</span>` : ""}
+                  ${st.completed ? `<span class="step-tab-check" aria-label="Concluída">✓</span>` : ""}
                 </button>
               `;
             }).join("")}
 
             ${!playerView ? `
-              <button class="primary icon-btn" onclick="state.showNewStepForm = !state.showNewStepForm; renderWorkspace();">
-                ${state.showNewStepForm ? "Fechar Formulário" : "+ Nova Etapa"}
+              <button
+                class="step-tab-add-btn ${state.showNewStepForm ? "active" : ""}"
+                onclick="state.showNewStepForm = !state.showNewStepForm; renderWorkspace();"
+                title="${state.showNewStepForm ? "Fechar formulário de nova etapa" : "Adicionar nova etapa"}"
+              >
+                ${state.showNewStepForm ? "× Fechar" : "+ Etapa"}
               </button>
             ` : ""}
           </div>
 
           ${!playerView && state.showNewStepForm ? `
             <div class="inline-drawer-form">
-              <strong style="display:block; font-size:15px; margin-bottom:10px;">Adicionar Nova Aba de Etapa</strong>
-              <div style="margin-bottom:10px;">
+              <strong style="display:block; font-size:14px; margin-bottom:8px;">Adicionar Nova Etapa</strong>
+              <div style="margin-bottom:8px;">
                 <label>Título da Etapa</label>
                 <input id="newStepTitle" placeholder="Ex: Etapa ${sceneSteps.length + 1} — Pane na Estrada" />
               </div>
-              <div style="margin-bottom:12px;">
-                <label>Narração da Etapa (Descrição do Ambiente e Acontecimento)</label>
-                <textarea id="newStepNarration" rows="4" placeholder="Descreva o ambiente, o clima e o que acontece nesta etapa..."></textarea>
+              <div style="margin-bottom:10px;">
+                <label>Narração da Etapa</label>
+                <textarea id="newStepNarration" rows="3" placeholder="Descreva o ambiente, o clima e o que acontece nesta etapa..."></textarea>
               </div>
               <div style="display:flex; gap:8px; justify-content:flex-end;">
                 <button onclick="state.showNewStepForm = false; renderWorkspace();">Cancelar</button>
@@ -173,16 +182,16 @@ function renderWorkspace() {
           ` : ""}
 
           ${sceneSteps.length === 0 && (playerView || !state.showNewStepForm) ? `
-            <div class="step-card" style="text-align:center; color:var(--text-muted); padding:28px; font-size:15px;">
+            <div class="step-card" style="text-align:center; color:var(--text-muted); padding:24px; font-size:14px;">
               ${playerView
                 ? "Nenhuma etapa registrada nesta cena até o momento."
-                : `Nenhuma etapa cadastrada nesta cena. Clique em <strong>+ Nova Etapa</strong> acima para criar a primeira aba:
-                   <div class="mono" style="font-size:13px; margin-top:8px;">Etapa (Narração) → Pontos de Interesse (Locais/Objetos) → Testes & Itens</div>`}
+                : `Nenhuma etapa cadastrada nesta cena. Clique em <strong>+ Etapa</strong> acima para criar a primeira aba:
+                   <div class="mono" style="font-size:12.5px; margin-top:8px;">Etapa (Narração) → Pontos de Interesse → Testes &amp; Pistas</div>`}
             </div>
           ` : ""}
 
           ${activeStep ? renderStepBlock(activeStep, activeStepIdx, sceneSteps.length) : ""}
-          ${!playerView ? renderUnassignedSceneContentHtml(scene, sceneSteps) : ""}
+          ${unassignedHtml}
         </section>
         ${renderSceneContextRailHtml(scene.id, sceneNpcs, activeStepNpcs, activeStep)}
       ` : ""}
@@ -236,15 +245,9 @@ function openPoiInScene(stepId, poiId) {
   selectPoiTab(stepId, poiId);
   requestAnimationFrame(() => {
     const panel = $(`poi-panel-${stepId}`);
-    const scrollBody = document.querySelector(".scene-scroll-body");
-    if (!panel || !scrollBody) return;
-
-    const top =
-      panel.getBoundingClientRect().top -
-      scrollBody.getBoundingClientRect().top +
-      scrollBody.scrollTop -
-      16;
-    scrollBody.scrollTo({ top, behavior: "smooth" });
+    if (panel) {
+      panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
   });
 }
 
@@ -354,40 +357,52 @@ function renderStepBlock(st, idx, totalSteps) {
   const isAddingPoi = !playerView && state.openAddPoiStepId === st.id;
   const activePoi = stepPois.find((p) => p.id === state.activePoiByStep[st.id]) || stepPois[0] || null;
   const isNarrationExpanded = state.expandedNarrationStepId === st.id;
-  const hasLongNarration = (st.narration || "").length > 260;
+  const hasLongNarration = (st.narration || "").length > 180;
+  const hasInlineFormOpen = Boolean(
+    isEditing ||
+    isAddingPoi ||
+    (activePoi && (
+      state.editingPoiId === activePoi.id ||
+      state.openAddTestPoiId === activePoi.id ||
+      state.openAddItemPoiId === activePoi.id ||
+      state.editingTestId ||
+      state.openAddItemTestId ||
+      state.openLinkItemTestId
+    ))
+  );
   if (activePoi) state.activePoiByStep[st.id] = activePoi.id;
 
   return `
     <div class="step-card ${st.completed ? "completed" : ""}">
       <div class="step-card-header">
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span class="badge primary mono">ETAPA ${idx + 1} / ${totalSteps}</span>
-          <strong class="step-card-title">${esc(st.title)}</strong>
+        <div class="step-card-title-group">
+          <span class="badge primary mono">${idx + 1}/${totalSteps}</span>
+          <strong class="step-card-title" title="${esc(st.title)}">${esc(st.title)}</strong>
           ${st.completed ? `<span class="badge success">✓ Concluída</span>` : ""}
         </div>
         ${!playerView ? `
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <div class="step-card-actions">
             <button class="icon-btn" title="Mover Aba para Esquerda" ${idx === 0 ? "disabled" : ""} onclick="moveSceneStep(${st.id}, -1)">←</button>
             <button class="icon-btn" title="Mover Aba para Direita" ${idx === totalSteps - 1 ? "disabled" : ""} onclick="moveSceneStep(${st.id}, 1)">→</button>
             <button class="icon-btn" onclick="toggleStepCompleted(${st.id}, ${st.completed ? 0 : 1})">
               ${st.completed ? "Reabrir" : "Concluir"}
             </button>
             <button class="icon-btn" onclick="toggleEditStep(${st.id})">${isEditing ? "Cancelar" : "Editar"}</button>
-            <button class="icon-btn danger" onclick="deleteEntity('scene_steps', ${st.id})">✕</button>
+            <button class="icon-btn danger" title="Excluir etapa" onclick="deleteEntity('scene_steps', ${st.id})">✕</button>
           </div>
         ` : ""}
       </div>
 
-      <div class="step-card-body">
+      <div class="step-card-body ${hasInlineFormOpen ? "has-inline-form" : ""}">
         ${isEditing ? `
           <div class="inline-drawer-form">
-            <div style="margin-bottom:10px;">
+            <div style="margin-bottom:8px;">
               <label>Título da Etapa</label>
               <input id="editStepTitle_${st.id}" value="${esc(st.title)}" />
             </div>
-            <div style="margin-bottom:10px;">
+            <div style="margin-bottom:8px;">
               <label>Narração da Etapa</label>
-              <textarea id="editStepNarr_${st.id}" rows="5">${esc(st.narration)}</textarea>
+              <textarea id="editStepNarr_${st.id}" rows="4">${esc(st.narration)}</textarea>
             </div>
             <div style="display:flex; justify-content:flex-end; gap:8px;">
               <button onclick="toggleEditStep(${st.id})">Cancelar</button>
@@ -397,55 +412,55 @@ function renderStepBlock(st, idx, totalSteps) {
         ` : `
           ${st.narration ? `
             <div class="narration-script-card ${isNarrationExpanded ? "expanded" : ""}">
-              <div class="narration-script-label">Narração para os Jogadores</div>
+              <div class="narration-script-top">
+                <span class="narration-script-label">Narração para os Jogadores</span>
+                ${hasLongNarration ? `
+                  <button class="narration-toggle-btn" onclick="toggleStepNarration(${st.id})">
+                    ${isNarrationExpanded ? "Recolher" : "Ler completa"}
+                  </button>
+                ` : ""}
+              </div>
               <div class="narration-box ${hasLongNarration && !isNarrationExpanded ? "clamped" : ""}">${esc(st.narration)}</div>
-              ${hasLongNarration ? `
-                <button class="narration-toggle-btn" onclick="toggleStepNarration(${st.id})">
-                  ${isNarrationExpanded ? "Recolher narração" : "Ler narração completa"}
-                </button>
-              ` : ""}
             </div>
           ` : `
-            <div style="font-size:14px; color:var(--text-muted); margin-bottom:12px;">
-              Sem texto de narração cadastrado nesta etapa.
-            </div>
+            <div class="narration-empty-note">Sem texto de narração cadastrado nesta etapa.</div>
           `}
 
           <div class="step-pois-wrapper">
-            <div class="step-sub-header">
-              <span class="step-sub-title">Pontos de Interesse (${stepPois.length})</span>
-              ${!playerView ? `
-                <button class="primary icon-btn" onclick="toggleAddPoiInStep(${st.id})">
-                  ${isAddingPoi ? "Cancelar" : "+ Ponto de Interesse (Local / Objeto)"}
-                </button>
-              ` : ""}
-            </div>
-
-            ${stepPois.length > 0 ? `
+            ${(stepPois.length > 0 || !playerView) ? `
               <div class="poi-tabs-bar" role="tablist" aria-label="Pontos de interesse da etapa">
                 ${stepPois.map((p, poiIdx) => `
                   <button
-                    class="poi-tab-btn ${p.id === activePoi.id ? "active" : ""} ${p.discovered ? "discovered" : ""}"
+                    class="poi-tab-btn ${activePoi && p.id === activePoi.id ? "active" : ""} ${p.discovered ? "discovered" : ""}"
                     id="poi-tab-${st.id}-${p.id}"
                     role="tab"
-                    aria-selected="${p.id === activePoi.id}"
+                    aria-selected="${Boolean(activePoi && p.id === activePoi.id)}"
                     aria-controls="poi-panel-${st.id}"
                     onclick="selectPoiTab(${st.id}, ${p.id})"
                     title="${esc(p.title)}"
                   >
-                    <span class="mono" style="opacity:0.7;">#${poiIdx + 1}</span>
+                    <span class="mono step-tab-idx">${poiIdx + 1}</span>
                     <span class="poi-tab-label">${esc(p.title)}</span>
-                    ${p.discovered ? `<span aria-label="Inspecionado">✓</span>` : ""}
+                    ${p.discovered ? `<span class="step-tab-check" aria-label="Inspecionado">✓</span>` : ""}
                   </button>
                 `).join("")}
+                ${!playerView ? `
+                  <button
+                    class="poi-tab-add-btn ${isAddingPoi ? "active" : ""}"
+                    onclick="toggleAddPoiInStep(${st.id})"
+                    title="Novo ponto de interesse (local ou objeto)"
+                  >
+                    ${isAddingPoi ? "× Cancelar" : "+ Ponto"}
+                  </button>
+                ` : ""}
               </div>
             ` : ""}
 
             ${isAddingPoi ? renderPoiFormHtml(st.id, null) : ""}
 
             ${stepPois.length === 0 && !isAddingPoi ? `
-              <div style="font-size:14px; color:var(--text-muted); padding:6px 0;">
-                Nenhum local ou objeto cadastrado nesta etapa. Adicione um Ponto de Interesse para concentrar seus testes e itens.
+              <div class="narration-empty-note" style="padding:10px 2px;">
+                Nenhum local ou objeto cadastrado nesta etapa.${!playerView ? " Clique em + Ponto acima para criar." : ""}
               </div>
             ` : ""}
 

@@ -84,11 +84,11 @@ var EscudoAuth = (() => {
     return session;
   }
   async function loginWithPassword(input) {
-    const normalizedRole = input.role === "player" ? "player" : input.role === "mestre" ? "mestre" : void 0;
+    const normalizedRole = input.role === "player" ? "player" : "mestre";
     const session = await postAuthJson("/api/auth/login", {
       username: input.username,
       password: input.password,
-      ...normalizedRole ? { role: normalizedRole } : {}
+      role: normalizedRole
     });
     setMemorySession(session.user, session.token);
     notifyListeners();

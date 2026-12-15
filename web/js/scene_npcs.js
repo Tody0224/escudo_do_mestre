@@ -89,34 +89,15 @@ function renderSceneContextRailHtml(sceneId, sceneNpcs, stepNpcs, activeStep) {
         (item) => item.scene_id === sceneId && activePoiIds.has(item.poi_id)
       )
     : [];
-  const activeTab = state.activeSceneRailTab === "items" ? "items" : "npcs";
 
   return `
-    <aside class="scene-npc-rail scene-context-rail" aria-label="Resumo lateral da cena">
-      <div class="scene-rail-tabs" role="group" aria-label="Conteúdo lateral da cena">
-        <button
-          class="scene-rail-tab ${activeTab === "npcs" ? "active" : ""}"
-          aria-pressed="${activeTab === "npcs"}"
-          onclick="setSceneRailTab('npcs')"
-        >
-          <span>NPCs</span>
-          <span class="badge danger mono">${visibleNpcs.length}</span>
-        </button>
-        <button
-          class="scene-rail-tab ${activeTab === "items" ? "active" : ""}"
-          aria-pressed="${activeTab === "items"}"
-          onclick="setSceneRailTab('items')"
-        >
-          <span>Itens / pistas</span>
-          <span class="badge warning mono">${sceneItems.length}</span>
-        </button>
-      </div>
-
-      <div class="scene-rail-panel" aria-live="polite">
-        ${activeTab === "npcs"
-          ? renderSceneNpcRailPanelHtml(sceneNpcs, visibleNpcs, activeStep)
-          : renderSceneItemsRailPanelHtml(sceneItems, poiById, stepById, activeStep)}
-      </div>
+    <aside class="scene-npc-rail scene-context-rail" aria-label="NPCs e Pistas da etapa">
+      <section class="scene-rail-pane scene-rail-pane-npcs" aria-label="NPCs da etapa">
+        ${renderSceneNpcRailPanelHtml(sceneNpcs, visibleNpcs, activeStep)}
+      </section>
+      <section class="scene-rail-pane scene-rail-pane-items" aria-label="Pistas e itens da etapa">
+        ${renderSceneItemsRailPanelHtml(sceneItems, poiById, stepById, activeStep)}
+      </section>
     </aside>
   `;
 }
@@ -124,97 +105,103 @@ function renderSceneContextRailHtml(sceneId, sceneNpcs, stepNpcs, activeStep) {
 function renderSceneNpcRailPanelHtml(sceneNpcs, visibleNpcs, activeStep) {
   const playerView = isPlayerView();
   return `
-    <div class="scene-npc-rail-header">
+    <div class="scene-rail-pane-header">
       <div class="scene-npc-rail-title">
         <strong>${activeStep ? "NPCs da etapa" : "NPCs da cena"}</strong>
+        <span class="badge danger mono">${visibleNpcs.length}</span>
       </div>
-      <button class="icon-btn" onclick="setSceneFilter('npcs')" title="${playerView ? "Ver fichas públicas" : "Abrir fichas completas"}">
-        ${playerView ? "Ver lista" : "Gerenciar"}
-      </button>
+      <div class="scene-rail-pane-actions">
+        ${!playerView ? `
+          <button class="icon-btn" onclick="state.sceneSectionFilter = 'npcs'; state.showNewNpcForm = true; renderWorkspace();" title="Adicionar NPC nesta cena">+ NPC</button>
+        ` : ""}
+        <button class="icon-btn" onclick="setSceneFilter('npcs')" title="${playerView ? "Ver fichas públicas" : "Abrir fichas completas"}">
+          ${playerView ? "Lista" : "Gerenciar"}
+        </button>
+      </div>
     </div>
 
-    ${visibleNpcs.length ? `
-      <div class="npc-quick-list">
-        ${visibleNpcs.map((npc) => renderNpcQuickCardHtml(npc)).join("")}
-      </div>
-    ` : sceneNpcs.length ? `
-      <div class="npc-quick-empty">
-        <span>Nenhum NPC vinculado a esta etapa.</span>
-      </div>
-    ` : `
-      <div class="npc-quick-empty">
-        <span>Nenhum NPC cadastrado nesta cena.</span>
-        ${!playerView ? `
-          <button class="primary icon-btn" onclick="state.sceneSectionFilter = 'npcs'; state.showNewNpcForm = true; renderWorkspace();">
-            + Adicionar NPC
-          </button>
-        ` : ""}
-      </div>
-    `}
+    <div class="scene-rail-pane-body">
+      ${visibleNpcs.length ? `
+        <div class="npc-quick-list">
+          ${visibleNpcs.map((npc) => renderNpcQuickCardHtml(npc)).join("")}
+        </div>
+      ` : sceneNpcs.length ? `
+        <div class="npc-quick-empty">
+          <span>Nenhum NPC vinculado a esta etapa.</span>
+        </div>
+      ` : `
+        <div class="npc-quick-empty">
+          <span>Nenhum NPC cadastrado nesta cena.</span>
+        </div>
+      `}
+    </div>
   `;
 }
 
 function renderSceneItemsRailPanelHtml(sceneItems, poiById, stepById, activeStep) {
   const emptyMessage = activeStep
     ? "Nenhum item ou pista nesta etapa."
-    : "Selecione uma etapa para ver seus itens e pistas.";
+    : "Selecione uma etapa para ver suas pistas e itens.";
 
   return `
-    <div class="scene-rail-panel-heading">
-      <strong>Itens e pistas da etapa</strong>
-      <span class="scene-rail-panel-hint">
-        ${activeStep ? `Etapa: ${esc(activeStep.title)}` : "Selecione uma etapa"}
-      </span>
+    <div class="scene-rail-pane-header">
+      <div class="scene-npc-rail-title">
+        <strong>Pistas &amp; Itens</strong>
+        <span class="badge warning mono">${sceneItems.length}</span>
+      </div>
     </div>
 
-    ${sceneItems.length ? `
-      <div class="scene-item-quick-list">
-        ${sceneItems.map((item) => {
-          const poi = poiById.get(item.poi_id);
-          const step = poi ? stepById.get(poi.step_id) : null;
-          return renderSceneItemQuickCardHtml(item, poi, step);
-        }).join("")}
-      </div>
-    ` : `
-      <div class="npc-quick-empty">
-        <span>${emptyMessage}</span>
-      </div>
-    `}
+    <div class="scene-rail-pane-body">
+      ${sceneItems.length ? `
+        <div class="scene-item-quick-list">
+          ${sceneItems.map((item) => {
+            const poi = poiById.get(item.poi_id);
+            const step = poi ? stepById.get(poi.step_id) : null;
+            return renderSceneItemQuickCardHtml(item, poi, step);
+          }).join("")}
+        </div>
+      ` : `
+        <div class="npc-quick-empty">
+          <span>${emptyMessage}</span>
+        </div>
+      `}
+    </div>
   `;
 }
 
 function renderSceneItemQuickCardHtml(item, poi, step) {
   const playerView = isPlayerView();
   const meta = getItemVisualMeta(item.category);
-  const locationParts = [step?.title, poi?.title].filter(Boolean);
-  const location = locationParts.join(" · ") || "Sem vínculo com ponto de interesse";
+  const locationText = poi ? poi.title : "Sem vínculo";
 
   return `
     <article class="scene-item-quick-card ${meta.cls} ${item.collected ? "collected" : ""}">
-      <div class="scene-item-quick-meta">
+      <div class="scene-item-quick-top">
+        <strong class="scene-item-quick-title" title="${esc(item.name)}">${esc(item.name)}</strong>
         <span class="badge ${meta.badgeCls}">${esc(item.category)}</span>
-        ${item.collected ? `<span class="badge success">Coletado</span>` : ""}
       </div>
-      <strong class="scene-item-quick-title">${esc(item.name)}</strong>
-      <span class="scene-item-quick-location">${esc(location)}</span>
-      ${item.description ? `<p class="scene-item-quick-description">${esc(item.description)}</p>` : ""}
-      <div class="scene-item-quick-actions">
-        ${!playerView ? `
-          <button
-            class="icon-btn ${item.collected ? "" : "primary"}"
-            onclick="toggleItem(${item.id}, ${item.collected ? 0 : 1})"
-          >
-            ${item.collected ? "Devolver" : "Coletar"}
-          </button>
-        ` : ""}
-        ${poi && step ? `
-          <button
-            class="icon-btn"
-            title="Abrir ${esc(poi.title)}"
-            onclick="openPoiInScene(${step.id}, ${poi.id})"
-          >Abrir ponto</button>
-        ` : ""}
+      <div class="scene-item-quick-sub">
+        <span class="scene-item-quick-location" title="${esc(locationText)}">${esc(locationText)}</span>
+        <div class="scene-item-quick-actions">
+          ${!playerView ? `
+            <button
+              class="icon-btn ${item.collected ? "" : "primary"}"
+              onclick="toggleItem(${item.id}, ${item.collected ? 0 : 1})"
+              title="${item.collected ? "Marcar como não coletado" : "Coletar / revelar"}"
+            >
+              ${item.collected ? "Devolver" : "Coletar"}
+            </button>
+          ` : ""}
+          ${poi && step ? `
+            <button
+              class="icon-btn"
+              title="Abrir ${esc(poi.title)}"
+              onclick="openPoiInScene(${step.id}, ${poi.id})"
+            >Abrir</button>
+          ` : ""}
+        </div>
       </div>
+      ${item.description ? `<p class="scene-item-quick-description" title="${esc(item.description)}">${esc(item.description)}</p>` : ""}
     </article>
   `;
 }
@@ -231,21 +218,23 @@ function renderNpcQuickCardHtml(n) {
         <strong title="${esc(n.name)}">${esc(n.name)}</strong>
         <span class="badge ${roleBadgeCls}">${esc(n.role)}</span>
       </div>
-      ${n.location ? `<div class="npc-quick-location">${esc(n.location)}</div>` : ""}
+      ${n.location ? `<div class="npc-quick-location" title="${esc(n.location)}">${esc(n.location)}</div>` : ""}
       ${playerView
         ? (n.description ? `<div class="npc-quick-location" style="opacity:0.85;">${esc(n.description)}</div>` : "")
         : `
-          <div class="npc-quick-vital">
-            <div class="npc-quick-vital-label">
-              <span>PV</span><span class="mono">${n.hp_current} / ${n.hp_max}</span>
+          <div class="npc-quick-vitals-row">
+            <div class="npc-quick-vital">
+              <div class="npc-quick-vital-label">
+                <span>PV</span><span class="mono">${n.hp_current}/${n.hp_max}</span>
+              </div>
+              <div class="npc-vital-bar-track"><div class="npc-vital-bar-fill hp" style="width:${hpPct}%;"></div></div>
             </div>
-            <div class="npc-vital-bar-track"><div class="npc-vital-bar-fill hp" style="width:${hpPct}%;"></div></div>
-          </div>
-          <div class="npc-quick-vital">
-            <div class="npc-quick-vital-label">
-              <span>PD</span><span class="mono">${n.pd_current} / ${n.pd_max}</span>
+            <div class="npc-quick-vital">
+              <div class="npc-quick-vital-label">
+                <span>PD</span><span class="mono">${n.pd_current}/${n.pd_max}</span>
+              </div>
+              <div class="npc-vital-bar-track"><div class="npc-vital-bar-fill pd" style="width:${pdPct}%;"></div></div>
             </div>
-            <div class="npc-vital-bar-track"><div class="npc-vital-bar-fill pd" style="width:${pdPct}%;"></div></div>
           </div>
         `}
     </article>

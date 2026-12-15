@@ -98,8 +98,21 @@
   margin: 0 auto 22px;
 }
 
+@container workbench (max-width: 840px) {
+  .sheet-wrapper {
+    zoom: 0.78;
+  }
+}
+
+@container workbench (max-width: 660px) {
+  .sheet-wrapper {
+    zoom: 0.64;
+  }
+}
+
 .sheet-page-controls {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 8px;

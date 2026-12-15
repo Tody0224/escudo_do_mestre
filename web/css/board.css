@@ -1292,6 +1292,22 @@ body.board-game-mode .board-game-exit {
   to { transform: rotate(18deg) translateY(3px); }
 }
 
+@media (max-width: 1365px) {
+  .board-workspace {
+    padding: 10px 14px 12px;
+    gap: 10px;
+  }
+
+  .board-side-panel {
+    flex-basis: 240px;
+    padding: 11px;
+  }
+
+  .board-links-panel {
+    flex-basis: 248px;
+  }
+}
+
 @media (max-width: 1100px) {
   .board-workspace {
     padding: 14px;

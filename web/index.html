@@ -7,6 +7,9 @@
   <meta name="description" content="Aplicação para organizar campanhas de RPG de mesa, cenas e etapas narrativas, pontos de interesse com testes e itens, fichas de agentes e NPCs, combate, dados e tabuleiro." />
   <meta property="og:title" content="Escudo do Mestre" />
   <meta property="og:description" content="Aplicação para organizar campanhas de RPG de mesa, cenas e etapas narrativas, pontos de interesse com testes e itens, fichas de agentes e NPCs, combate, dados e tabuleiro." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="css/themes.css" />
   <link rel="stylesheet" href="css/layout.css" />
   <link rel="stylesheet" href="css/scene.css" />
@@ -30,34 +33,8 @@
       </div>
 
       <p class="auth-gate-lead">
-        Escolha seu perfil e acesse com usuário e senha. O acesso como Mestre libera o controle completo; o acesso como Jogador exibe apenas pistas descobertas, fichas atribuídas e o tabuleiro da equipe.
+        Entre com seu usuário e senha. Você atua como <strong>Mestre</strong> nas campanhas que criar e como <strong>Jogador</strong> nas mesas em que entrar por código.
       </p>
-
-      <div class="auth-role-grid" role="radiogroup" aria-label="Tipo de acesso">
-        <button
-          id="authRoleMestreBtn"
-          type="button"
-          class="auth-role-card active"
-          aria-pressed="true"
-          onclick="selectLoginRole('mestre')"
-        >
-          <span class="auth-role-kicker mono">ACESSO DO NARRADOR</span>
-          <strong>Mestre</strong>
-          <small>Crie campanhas, gerencie cenas, anotações secretas, combate, NPCs e gere códigos de convite.</small>
-        </button>
-
-        <button
-          id="authRolePlayerBtn"
-          type="button"
-          class="auth-role-card"
-          aria-pressed="false"
-          onclick="selectLoginRole('player')"
-        >
-          <span class="auth-role-kicker mono">ACESSO DA EQUIPE</span>
-          <strong>Jogador</strong>
-          <small>Entre por código de convite, edite sua ficha de agente, mova seu token e acompanhe as pistas reveladas.</small>
-        </button>
-      </div>
 
       <div class="auth-mode-tabs" role="tablist" aria-label="Modo de autenticação">
         <button
@@ -121,7 +98,7 @@
         <div id="authGateError" class="auth-error-banner hidden" role="alert"></div>
 
         <button id="authSubmitBtn" type="submit" class="primary auth-submit-btn">
-          Entrar como Mestre
+          Entrar
         </button>
       </form>
     </div>
@@ -131,85 +108,82 @@
        BARRA LATERAL ESQUERDA: ARQUIVO DE CASOS & CENAS
        ======================================================================= -->
   <aside id="leftSidebar" class="left-sidebar" aria-label="Arquivo de Casos e Cenas">
-    <!-- 1. Cabeçalho / Selo da Ordem -->
+    <!-- 1. Cabeçalho -->
     <header class="brand-header">
       <div class="brand-title">
         <span class="sigil-icon" aria-hidden="true"></span>
-        <div class="brand-text">
-          <h1>ESCUDO DO MESTRE</h1>
-          <span class="brand-sub mono">Arquivo de campanha</span>
-        </div>
+        <h1>Escudo do Mestre</h1>
       </div>
       <button class="icon-btn sidebar-collapse-btn" onclick="toggleLeftSidebar()" title="Recolher arquivo lateral" aria-label="Recolher barra lateral">&laquo;</button>
     </header>
 
-    <!-- 1b. Sessão do Usuário & Perfil -->
+    <!-- 1b. Conta & Perfil -->
     <section id="sidebarAccountStrip" class="sidebar-account-strip" aria-label="Conta conectada">
       <div class="sidebar-account-info">
         <strong id="accountNameLabel">Não conectado</strong>
-        <span id="accountRoleBadge" class="badge mono">Aguardando</span>
+        <span class="account-sep" aria-hidden="true">·</span>
+        <span id="accountRoleBadge" class="account-role-label">Aguardando</span>
       </div>
       <div class="sidebar-account-actions">
-        <button id="switchAccountRoleBtn" type="button" class="sidebar-sub-btn hidden" onclick="switchActiveAccountRole()">Trocar perfil</button>
-        <button id="logoutBtn" type="button" class="sidebar-sub-btn danger hidden" onclick="logoutPortal()">Sair</button>
+        <button id="logoutBtn" type="button" class="sidebar-link-btn danger hidden" onclick="logoutPortal()">Sair</button>
       </div>
     </section>
 
-    <!-- 2. Bloco: Caso / Campanha Ativa -->
-    <section class="sidebar-campaign-card" aria-label="Caso Ativo">
+    <!-- 2. Campanha Ativa -->
+    <section class="sidebar-campaign-card" aria-label="Campanha Ativa">
       <div class="sidebar-section-top">
-        <span class="sidebar-kicker">Caso / Campanha</span>
-        <div style="display:flex; gap:6px; align-items:center;">
-          <button id="newCampaignBtn" class="primary sidebar-mini-primary" title="Abrir novo caso">+ Novo</button>
-          <button id="toggleJoinCampaignBtn" type="button" class="sidebar-mini-primary" onclick="toggleSidebarDrawer('playerJoinDrawer', this)" title="Entrar em uma campanha por código de convite">+ Código</button>
+        <span class="sidebar-kicker">Campanha</span>
+        <div class="sidebar-top-actions">
+          <button id="newCampaignBtn" class="primary sidebar-mini-primary" title="Criar nova campanha">+ Nova</button>
+          <button id="toggleJoinCampaignBtn" type="button" class="sidebar-mini-secondary" onclick="toggleSidebarDrawer('playerJoinDrawer', this)" title="Entrar em uma campanha por código de convite">+ Código</button>
         </div>
       </div>
 
       <select id="campaignSelect" class="campaign-main-select" aria-label="Selecionar caso ou campanha ativa"></select>
 
       <div id="campaignInviteStrip" class="campaign-invite-strip hidden">
-        <span class="mono" style="font-size:11px; color:var(--text-muted);">Convite:</span>
+        <span class="invite-label">Convite</span>
         <strong id="campaignInviteCodeText" class="mono invite-code-pill">--------</strong>
         <button id="copyInviteCodeBtn" type="button" class="sidebar-sub-btn" onclick="copyCampaignInviteCode()" title="Copiar código de convite">Copiar</button>
         <button id="rotateInviteCodeBtn" type="button" class="sidebar-sub-btn" onclick="rotateCampaignInviteCode()" title="Gerar novo código de convite">↻</button>
       </div>
 
       <div class="campaign-toolbar-strip">
-        <button id="renameCampaignBtn" class="sidebar-sub-btn" title="Renomear caso atual">Renomear</button>
-        <button id="toggleCampaignFilterBtn" class="sidebar-sub-btn" onclick="toggleSidebarDrawer('campaignFilterDrawer', this)" title="Filtrar ou ordenar casos">Filtrar</button>
+        <button id="renameCampaignBtn" class="sidebar-sub-btn" title="Renomear campanha atual">Renomear</button>
+        <button id="toggleCampaignFilterBtn" class="sidebar-sub-btn" onclick="toggleSidebarDrawer('campaignFilterDrawer', this)" title="Filtrar ou ordenar campanhas">Filtrar</button>
         <button id="toggleCampaignJsonBtn" class="sidebar-sub-btn" onclick="toggleSidebarDrawer('campaignJsonDrawer', this)" title="Exportar ou importar dossiê em JSON">JSON</button>
-        <button id="deleteCampaignBtn" class="sidebar-sub-btn danger" title="Arquivar/excluir caso atual">Excluir</button>
+        <button id="deleteCampaignBtn" class="sidebar-sub-btn danger" title="Arquivar/excluir campanha atual">Excluir</button>
       </div>
 
-      <!-- Gaveta retrátil: Entrar por Código de Convite -->
+      <!-- Gaveta: Entrar por Código -->
       <div id="playerJoinDrawer" class="sidebar-drawer hidden">
         <input id="joinCampaignCodeInput" class="mono" placeholder="Código (ex: AB12CD34)" aria-label="Código de convite da campanha" maxlength="16" />
         <button id="joinCampaignSubmitBtn" type="button" class="primary sidebar-mini-primary" onclick="joinCampaignByCode('joinCampaignCodeInput')">Entrar</button>
       </div>
 
-      <!-- Gaveta retrátil: Filtro & Ordenação de Campanhas -->
+      <!-- Gaveta: Filtro & Ordenação -->
       <div id="campaignFilterDrawer" class="sidebar-drawer hidden">
-        <input id="campaignFilterInput" placeholder="Buscar caso..." aria-label="Buscar caso" />
-        <select id="campaignSortSelect" style="width: 102px;" aria-label="Ordenar casos">
+        <input id="campaignFilterInput" placeholder="Buscar campanha..." aria-label="Buscar campanha" />
+        <select id="campaignSortSelect" style="width: 96px;" aria-label="Ordenar campanhas">
           <option value="default">Recentes</option>
           <option value="az">A–Z</option>
           <option value="za">Z–A</option>
         </select>
       </div>
 
-      <!-- Gaveta retrátil: Backup / IA em JSON -->
+      <!-- Gaveta: Backup JSON -->
       <div id="campaignJsonDrawer" class="sidebar-drawer hidden">
-        <button id="exportCampaignJsonBtn" class="sidebar-sub-btn" style="flex:1;" onclick="exportCampaignJson()" title="Exportar caso completo em JSON">↑ Exportar</button>
-        <button id="importCampaignJsonBtn" class="sidebar-sub-btn" style="flex:1;" onclick="openImportCampaignModal()" title="Importar caso de JSON">↓ Importar</button>
+        <button id="exportCampaignJsonBtn" class="sidebar-sub-btn" style="flex:1;" onclick="exportCampaignJson()" title="Exportar campanha completa em JSON">↑ Exportar</button>
+        <button id="importCampaignJsonBtn" class="sidebar-sub-btn" style="flex:1;" onclick="openImportCampaignModal()" title="Importar campanha de JSON">↓ Importar</button>
       </div>
     </section>
 
-    <!-- 3. Bloco Principal: Cenas da Investigação -->
+    <!-- 3. Cenas -->
     <section class="sidebar-scenes-section" aria-label="Cenas da Investigação">
       <div class="scenes-header">
-        <div style="display:flex; align-items:center; gap:7px;">
+        <div class="scenes-header-title">
           <span>Cenas</span>
-          <span id="sceneCountBadge" class="sidebar-count-pill mono">0</span>
+          <span id="sceneCountBadge" class="sidebar-count-text mono">0</span>
         </div>
         <button id="newSceneBtn" class="primary sidebar-mini-primary" title="Registrar nova cena">+ Cena</button>
       </div>
@@ -219,7 +193,7 @@
           <input id="sceneFilterInput" placeholder="Filtrar cenas..." aria-label="Filtrar cenas" />
           <button id="clearSceneFilterBtn" type="button" class="scene-clear-input hidden" onclick="clearSceneFilter()" title="Limpar filtro" aria-label="Limpar filtro">×</button>
         </div>
-        <select id="sceneSortSelect" style="width: 94px;" aria-label="Ordenar cenas">
+        <select id="sceneSortSelect" style="width: 84px;" aria-label="Ordenar cenas">
           <option value="position">Ordem</option>
           <option value="az">A–Z</option>
           <option value="za">Z–A</option>
@@ -229,10 +203,10 @@
       <div id="sceneList" class="scene-list" role="list"></div>
     </section>
 
-    <!-- 4. Rodapé: Elemento Paranormal & Sincronização -->
+    <!-- 4. Rodapé -->
     <footer class="sidebar-footer">
       <div class="footer-theme-group">
-        <label for="themeSelect" class="footer-theme-label" style="margin:0;">Elemento</label>
+        <label for="themeSelect" class="footer-theme-label" style="margin:0;">Tema</label>
         <select id="themeSelect" class="theme-select" title="Afinidade / Tema Visual">
           <option value="theme-morte" selected>Morte</option>
           <option value="theme-sangue">Sangue</option>
@@ -241,8 +215,7 @@
           <option value="theme-medo">Medo (Claro)</option>
         </select>
       </div>
-      <span class="sync-pill mono" title="Sincronizado com o servidor">
-        <span class="sync-dot"></span>
+      <span class="sync-pill" title="Sincronizado com o servidor">
         <span id="saveStatus">Salvo</span>
       </span>
     </footer>
@@ -253,7 +226,7 @@
        ======================================================================= -->
   <main>
     <nav class="top-toolbar" aria-label="Navegação Principal">
-      <div style="display:flex; align-items:center; gap:12px; min-width:0;">
+      <div class="topbar-left-group">
         <button id="toggleLeftSidebarBtn" class="icon-btn" onclick="toggleLeftSidebar()" title="Mostrar ou ocultar arquivo de cenas">&laquo; Arquivo</button>
         <div id="topBreadcrumb" class="top-context-breadcrumb mono">
           Dossiê → Etapas → Locais &amp; Pistas

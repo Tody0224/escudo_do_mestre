@@ -996,11 +996,7 @@ function showAuthGate(visible, errorMessage = "") {
 function updateAuthSubmitLabel() {
   const submitBtn = $("authSubmitBtn");
   if (!submitBtn || submitBtn.disabled) return;
-  const isRegister = state.authMode === "register";
-  const roleLabel = state.authSelectedRole === "player" ? "Jogador" : "Mestre";
-  submitBtn.textContent = isRegister
-    ? `Criar conta como ${roleLabel}`
-    : `Entrar como ${roleLabel}`;
+  submitBtn.textContent = state.authMode === "register" ? "Criar conta" : "Entrar";
 }
 
 function setAuthMode(mode) {
@@ -1031,22 +1027,6 @@ function setAuthMode(mode) {
   updateAuthSubmitLabel();
 }
 
-function selectLoginRole(role) {
-  const normalized = role === "player" ? "player" : "mestre";
-  state.authSelectedRole = normalized;
-  const mestreBtn = $("authRoleMestreBtn");
-  const playerBtn = $("authRolePlayerBtn");
-  if (mestreBtn) {
-    mestreBtn.classList.toggle("active", normalized === "mestre");
-    mestreBtn.setAttribute("aria-pressed", String(normalized === "mestre"));
-  }
-  if (playerBtn) {
-    playerBtn.classList.toggle("active", normalized === "player");
-    playerBtn.setAttribute("aria-pressed", String(normalized === "player"));
-  }
-  updateAuthSubmitLabel();
-}
-
 async function submitAuthForm(event) {
   if (event) event.preventDefault();
   const submitBtn = $("authSubmitBtn");
@@ -1056,7 +1036,6 @@ async function submitAuthForm(event) {
   const username = String(usernameInput ? usernameInput.value : "").trim();
   const displayName = String(displayNameInput ? displayNameInput.value : "").trim();
   const password = String(passwordInput ? passwordInput.value : "");
-  const role = state.authSelectedRole === "player" ? "player" : "mestre";
   const isRegister = state.authMode === "register";
 
   if (!username) {
@@ -1085,14 +1064,12 @@ async function submitAuthForm(event) {
       await EscudoAuth.registerWithPassword({
         username,
         password,
-        displayName,
-        role
+        displayName
       });
     } else {
       await EscudoAuth.loginWithPassword({
         username,
-        password,
-        role
+        password
       });
     }
     if (passwordInput) passwordInput.value = "";
@@ -1146,17 +1123,8 @@ async function logoutPortal() {
   showAuthGate(true, "");
 }
 
-async function switchActiveAccountRole() {
-  if (!state.authUser) return;
-  const nextRole = state.authUser.role === "mestre" ? "player" : "mestre";
-  const res = await EscudoAuth.switchRole(nextRole);
-  state.authUser = res.user;
-  state.viewAsPlayer = nextRole === "player";
-  await loadAllData();
-}
-
 async function toggleViewAsPlayer() {
-  if (!state.authUser || state.authUser.role !== "mestre") return;
+  if (!state.authUser || !isActiveCampaignOwner()) return;
   state.viewAsPlayer = !state.viewAsPlayer;
   await loadAllData();
 }
@@ -1261,7 +1229,6 @@ $("toggleDiceBtn").onclick = toggleDiceSidebar;
 
 function initAuthPortal() {
   setAuthMode(state.authMode || "login");
-  selectLoginRole(state.authSelectedRole || "mestre");
   if (typeof EscudoAuth === "undefined") {
     showAuthGate(true, "Serviço de autenticação não carregado.");
     return;
@@ -1283,8 +1250,7 @@ function initAuthPortal() {
       if (gen !== syncGeneration) return;
       state.authUser = sessionRes.user;
       state.authReady = true;
-      state.viewAsPlayer = state.authUser.role === "player";
-      selectLoginRole(state.authUser.role);
+      state.viewAsPlayer = false;
       showAuthGate(false, "");
       await loadAllData();
     } catch (error) {

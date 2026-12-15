@@ -11,6 +11,17 @@ aside.dice-sidebar {
   flex-shrink: 0;
 }
 
+@media (max-width: 1365px), (max-height: 768px) {
+  aside.dice-sidebar {
+    width: 274px;
+  }
+
+  .dice-body {
+    padding: 12px;
+    gap: 11px;
+  }
+}
+
 aside.dice-sidebar.collapsed {
   display: none;
 }

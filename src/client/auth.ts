@@ -74,7 +74,7 @@ export async function registerWithPassword(input: {
   username: string;
   password: string;
   displayName?: string;
-  role: PortalRole;
+  role?: PortalRole;
 }): Promise<{ user: AuthUser; token: string }> {
   const normalizedRole: PortalRole = input.role === 'player' ? 'player' : 'mestre';
   const session = await postAuthJson('/api/auth/register', {
@@ -93,12 +93,12 @@ export async function loginWithPassword(input: {
   password: string;
   role?: PortalRole;
 }): Promise<{ user: AuthUser; token: string }> {
-  const normalizedRole: PortalRole | undefined =
-    input.role === 'player' ? 'player' : input.role === 'mestre' ? 'mestre' : undefined;
+  const normalizedRole: PortalRole =
+    input.role === 'player' ? 'player' : 'mestre';
   const session = await postAuthJson('/api/auth/login', {
     username: input.username,
     password: input.password,
-    ...(normalizedRole ? { role: normalizedRole } : {}),
+    role: normalizedRole,
   });
   setMemorySession(session.user, session.token);
   notifyListeners();

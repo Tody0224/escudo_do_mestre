@@ -16,7 +16,6 @@ function setMainView(mode) {
 function renderAccountStrip() {
   const nameEl = $("accountNameLabel");
   const badgeEl = $("accountRoleBadge");
-  const switchBtn = $("switchAccountRoleBtn");
   const logoutBtn = $("logoutBtn");
   const user = state.authUser;
 
@@ -24,32 +23,26 @@ function renderAccountStrip() {
     if (nameEl) nameEl.textContent = "Não conectado";
     if (badgeEl) {
       badgeEl.textContent = "Aguardando";
-      badgeEl.className = "badge mono";
+      badgeEl.className = "account-role-label";
     }
-    if (switchBtn) switchBtn.classList.add("hidden");
     if (logoutBtn) logoutBtn.classList.add("hidden");
     return;
   }
 
   if (nameEl) nameEl.textContent = user.displayName || user.username || user.email;
   if (badgeEl) {
+    const activeCamp = getActiveCampaign();
     const isPlayer = isPlayerView();
-    const label = user.role === "mestre" && state.viewAsPlayer
-      ? "Mestre · Visão Jogador"
-      : user.role === "player"
-        ? "Jogador"
-        : isPlayer
-          ? "Mestre (Convidado)"
-          : "Mestre";
+    const label = !activeCamp
+      ? "Conta"
+      : state.viewAsPlayer
+        ? "Visão Jogador"
+        : activeCamp.is_owner
+          ? "Mestre"
+          : "Jogador";
+    const badgeTone = !activeCamp ? "" : isPlayer ? "info" : "primary";
     badgeEl.textContent = label;
-    badgeEl.className = `badge mono ${isPlayer ? "info" : "primary"}`;
-  }
-  if (switchBtn) {
-    switchBtn.classList.remove("hidden");
-    switchBtn.textContent = user.role === "mestre" ? "Ir p/ Jogador" : "Ir p/ Mestre";
-    switchBtn.title = user.role === "mestre"
-      ? "Alternar conta para o perfil de Jogador"
-      : "Alternar conta para o perfil de Mestre";
+    badgeEl.className = `account-role-label ${badgeTone}`.trim();
   }
   if (logoutBtn) logoutBtn.classList.remove("hidden");
 }
@@ -106,7 +99,7 @@ function updateTopNavButtons() {
 
   const viewToggle = $("viewAsPlayerToggleBtn");
   if (viewToggle) {
-    const canPreviewPlayer = Boolean(state.authUser?.role === "mestre" && isActiveCampaignOwner());
+    const canPreviewPlayer = isActiveCampaignOwner();
     viewToggle.classList.toggle("hidden", !canPreviewPlayer);
     viewToggle.classList.toggle("primary", state.viewAsPlayer);
     viewToggle.textContent = state.viewAsPlayer ? "Voltar p/ Mestre" : "Visão Jogador";
@@ -183,11 +176,11 @@ function renderSidebar() {
     const select = $("campaignSelect");
     select.innerHTML = "";
     const filteredCamps = getFilteredCampaigns();
-    const isGlobalMestre = state.authUser?.role === "mestre" && !state.viewAsPlayer;
+    const canCreateCampaign = !state.viewAsPlayer;
 
     const newCampBtn = $("newCampaignBtn");
     if (newCampBtn) {
-      newCampBtn.classList.toggle("hidden", !isGlobalMestre);
+      newCampBtn.classList.toggle("hidden", !canCreateCampaign);
     }
 
     const filterBtn = $("toggleCampaignFilterBtn");
@@ -220,7 +213,7 @@ function renderSidebar() {
       $("renameCampaignBtn").disabled = !canManageCamp;
     }
     if ($("toggleCampaignJsonBtn")) {
-      $("toggleCampaignJsonBtn").classList.toggle("hidden", !isGlobalMestre);
+      $("toggleCampaignJsonBtn").classList.toggle("hidden", !canCreateCampaign);
     }
     if ($("exportCampaignJsonBtn")) {
       $("exportCampaignJsonBtn").disabled = !canManageCamp;
@@ -264,12 +257,10 @@ function renderSidebar() {
     const canReorder = canManageCamp && state.sceneSort === "position" && !state.sceneFilter.trim();
 
     if (!scenes.length) {
-      list.innerHTML = `<div style="padding:14px 8px; font-size:13.5px; color:var(--text-muted); text-align:center;">
+      list.innerHTML = `<div class="sidebar-empty-hint">
         ${state.activeCampaignId
-          ? "Nenhuma cena disponível nesta campanha."
-          : isGlobalMestre
-            ? "Crie uma campanha acima para começar."
-            : "Entre em uma campanha pelo código de convite acima."}
+          ? "Nenhuma cena nesta campanha."
+          : "Crie uma campanha em + Nova ou entre por + Código."}
       </div>`;
       return;
     }
@@ -309,6 +300,6 @@ function toggleLeftSidebar() {
   const isCollapsed = sb.classList.toggle("collapsed");
   const btn = $("toggleLeftSidebarBtn");
   if (btn) {
-    btn.innerHTML = isCollapsed ? "&raquo; Campanhas / Cenas" : "&laquo; Cenas";
+    btn.innerHTML = isCollapsed ? "&raquo; Arquivo" : "&laquo; Arquivo";
   }
 }

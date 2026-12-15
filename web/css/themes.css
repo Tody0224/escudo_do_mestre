@@ -42,8 +42,8 @@
   --radius-lg: 12px;
   --shadow-sm: 0 3px 10px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.04);
   --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  --noise-opacity: 0.042;
-  --watermark-opacity: 0.048;
+  --noise-opacity: 0.025;
+  --watermark-opacity: 0.028;
   --card-alpha: 0.82;
   --card-bg: rgba(255, 255, 255, var(--card-alpha));
 }
@@ -153,30 +153,31 @@ body.theme-medo {
 
 body {
   position: relative;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  font-size: 15.5px;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14.5px;
   background-color: var(--bg);
-  /* Textura de mesa investigativa: vinheta profunda + micro-fibras diagonais + grade topográfica */
   background-image:
     radial-gradient(ellipse at 50% 0%, var(--primary-soft) 0%, transparent 62%),
     radial-gradient(circle at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.35) 100%),
-    repeating-linear-gradient(
-      -45deg,
-      rgba(128, 128, 128, 0.018) 0px,
-      rgba(128, 128, 128, 0.018) 1px,
-      transparent 1px,
-      transparent 6px
-    ),
-    linear-gradient(to right, rgba(128, 128, 128, 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(128, 128, 128, 0.03) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 12px 12px, 36px 36px, 36px 36px;
+    linear-gradient(to right, rgba(128, 128, 128, 0.024) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(128, 128, 128, 0.024) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
   color: var(--text);
   display: flex;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
-  line-height: 1.65;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+@media (max-width: 1365px), (max-height: 768px) {
+  body {
+    font-size: 13.5px;
+    line-height: 1.48;
+  }
 }
 
 /* Camada global de granulação tátil (papel / filme fotográfico investigativo) */
@@ -193,7 +194,8 @@ body::after {
 }
 
 .mono {
-  font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Scrollbars discretas */
