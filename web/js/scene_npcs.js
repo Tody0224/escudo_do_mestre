@@ -122,13 +122,14 @@ function renderSceneContextRailHtml(sceneId, sceneNpcs, stepNpcs, activeStep) {
 }
 
 function renderSceneNpcRailPanelHtml(sceneNpcs, visibleNpcs, activeStep) {
+  const playerView = isPlayerView();
   return `
     <div class="scene-npc-rail-header">
       <div class="scene-npc-rail-title">
         <strong>${activeStep ? "NPCs da etapa" : "NPCs da cena"}</strong>
       </div>
-      <button class="icon-btn" onclick="setSceneFilter('npcs')" title="Abrir fichas completas">
-        Gerenciar
+      <button class="icon-btn" onclick="setSceneFilter('npcs')" title="${playerView ? "Ver fichas públicas" : "Abrir fichas completas"}">
+        ${playerView ? "Ver lista" : "Gerenciar"}
       </button>
     </div>
 
@@ -143,9 +144,11 @@ function renderSceneNpcRailPanelHtml(sceneNpcs, visibleNpcs, activeStep) {
     ` : `
       <div class="npc-quick-empty">
         <span>Nenhum NPC cadastrado nesta cena.</span>
-        <button class="primary icon-btn" onclick="state.sceneSectionFilter = 'npcs'; state.showNewNpcForm = true; renderWorkspace();">
-          + Adicionar NPC
-        </button>
+        ${!playerView ? `
+          <button class="primary icon-btn" onclick="state.sceneSectionFilter = 'npcs'; state.showNewNpcForm = true; renderWorkspace();">
+            + Adicionar NPC
+          </button>
+        ` : ""}
       </div>
     `}
   `;
@@ -181,6 +184,7 @@ function renderSceneItemsRailPanelHtml(sceneItems, poiById, stepById, activeStep
 }
 
 function renderSceneItemQuickCardHtml(item, poi, step) {
+  const playerView = isPlayerView();
   const meta = getItemVisualMeta(item.category);
   const locationParts = [step?.title, poi?.title].filter(Boolean);
   const location = locationParts.join(" · ") || "Sem vínculo com ponto de interesse";
@@ -195,12 +199,14 @@ function renderSceneItemQuickCardHtml(item, poi, step) {
       <span class="scene-item-quick-location">${esc(location)}</span>
       ${item.description ? `<p class="scene-item-quick-description">${esc(item.description)}</p>` : ""}
       <div class="scene-item-quick-actions">
-        <button
-          class="icon-btn ${item.collected ? "" : "primary"}"
-          onclick="toggleItem(${item.id}, ${item.collected ? 0 : 1})"
-        >
-          ${item.collected ? "Devolver" : "Coletar"}
-        </button>
+        ${!playerView ? `
+          <button
+            class="icon-btn ${item.collected ? "" : "primary"}"
+            onclick="toggleItem(${item.id}, ${item.collected ? 0 : 1})"
+          >
+            ${item.collected ? "Devolver" : "Coletar"}
+          </button>
+        ` : ""}
         ${poi && step ? `
           <button
             class="icon-btn"
@@ -214,6 +220,7 @@ function renderSceneItemQuickCardHtml(item, poi, step) {
 }
 
 function renderNpcQuickCardHtml(n) {
+  const playerView = isPlayerView();
   const hpPct = n.hp_max > 0 ? Math.max(0, Math.min(100, Math.round((n.hp_current / n.hp_max) * 100))) : 0;
   const pdPct = n.pd_max > 0 ? Math.max(0, Math.min(100, Math.round((n.pd_current / n.pd_max) * 100))) : 0;
   const roleBadgeCls = n.role === "Inimigo" || n.role === "Criatura" ? "danger" : n.role === "Aliado" ? "success" : "warning";
@@ -225,18 +232,22 @@ function renderNpcQuickCardHtml(n) {
         <span class="badge ${roleBadgeCls}">${esc(n.role)}</span>
       </div>
       ${n.location ? `<div class="npc-quick-location">${esc(n.location)}</div>` : ""}
-      <div class="npc-quick-vital">
-        <div class="npc-quick-vital-label">
-          <span>PV</span><span class="mono">${n.hp_current} / ${n.hp_max}</span>
-        </div>
-        <div class="npc-vital-bar-track"><div class="npc-vital-bar-fill hp" style="width:${hpPct}%;"></div></div>
-      </div>
-      <div class="npc-quick-vital">
-        <div class="npc-quick-vital-label">
-          <span>PD</span><span class="mono">${n.pd_current} / ${n.pd_max}</span>
-        </div>
-        <div class="npc-vital-bar-track"><div class="npc-vital-bar-fill pd" style="width:${pdPct}%;"></div></div>
-      </div>
+      ${playerView
+        ? (n.description ? `<div class="npc-quick-location" style="opacity:0.85;">${esc(n.description)}</div>` : "")
+        : `
+          <div class="npc-quick-vital">
+            <div class="npc-quick-vital-label">
+              <span>PV</span><span class="mono">${n.hp_current} / ${n.hp_max}</span>
+            </div>
+            <div class="npc-vital-bar-track"><div class="npc-vital-bar-fill hp" style="width:${hpPct}%;"></div></div>
+          </div>
+          <div class="npc-quick-vital">
+            <div class="npc-quick-vital-label">
+              <span>PD</span><span class="mono">${n.pd_current} / ${n.pd_max}</span>
+            </div>
+            <div class="npc-vital-bar-track"><div class="npc-vital-bar-fill pd" style="width:${pdPct}%;"></div></div>
+          </div>
+        `}
     </article>
   `;
 }
@@ -342,12 +353,13 @@ function renderNewNpcFormHtml() {
 }
 
 function renderNpcCardHtml(n) {
+  const playerView = isPlayerView();
   const skills = parseSkills(n.skills_json);
   const npcStepIds = state.npc_step_appearances
     .filter((appearance) => appearance.npc_id === n.id)
     .map((appearance) => appearance.step_id);
   const trainedSkills = ORDEM_SKILLS_META.filter(s => (skills[s.key] || 4) > 4);
-  const isEditing = state.editingNpcId === n.id;
+  const isEditing = !playerView && state.editingNpcId === n.id;
 
   const roleCls = n.role === "Aliado" ? "role-aliado" : n.role === "Neutro" ? "role-neutro" : "role-inimigo";
   const roleBadgeCls = n.role === "Inimigo" || n.role === "Criatura" ? "danger" : n.role === "Aliado" ? "success" : "warning";
@@ -361,13 +373,15 @@ function renderNpcCardHtml(n) {
           <strong class="npc-dossier-name">${esc(n.name)}</strong>
           <span class="badge ${roleBadgeCls}">${esc(n.role)}</span>
           ${n.element && n.element !== "Nenhum" ? `<span class="badge violet">${esc(n.element)}</span>` : ""}
-          <span class="badge mono">RD ${n.rd}</span>
+          ${!playerView ? `<span class="badge mono">RD ${n.rd}</span>` : ""}
           ${n.location ? `<span class="badge info">Local: ${esc(n.location)}</span>` : ""}
         </div>
-        <div style="display:flex; gap:6px;">
-          <button class="icon-btn" onclick="toggleEditNpc(${n.id})">${isEditing ? "Fechar Edição" : "Editar Ficha"}</button>
-          <button class="icon-btn danger" onclick="deleteEntity('npcs', ${n.id})">✕</button>
-        </div>
+        ${!playerView ? `
+          <div style="display:flex; gap:6px;">
+            <button class="icon-btn" onclick="toggleEditNpc(${n.id})">${isEditing ? "Fechar Edição" : "Editar Ficha"}</button>
+            <button class="icon-btn danger" onclick="deleteEntity('npcs', ${n.id})">✕</button>
+          </div>
+        ` : ""}
       </div>
 
       <div class="npc-dossier-body">
@@ -377,47 +391,49 @@ function renderNpcCardHtml(n) {
           </div>
         ` : ""}
 
-        <div class="npc-vitals-grid">
-          <div class="npc-vital-meter">
-            <div class="npc-vital-top">
-              <span class="stat-label mono" style="color:var(--danger);">PV: ${n.hp_current} / ${n.hp_max}</span>
-              <div style="display:flex; align-items:center; gap:5px;">
-                <input id="hpDelta_${n.id}" class="stat-delta-input" type="number" min="1" value="1" />
-                <button class="icon-btn danger" onclick="applyNpcDelta(${n.id}, 'hp_current', -1, ${n.hp_max})">-</button>
-                <button class="icon-btn" onclick="applyNpcDelta(${n.id}, 'hp_current', 1, ${n.hp_max})">+</button>
+        ${!playerView ? `
+          <div class="npc-vitals-grid">
+            <div class="npc-vital-meter">
+              <div class="npc-vital-top">
+                <span class="stat-label mono" style="color:var(--danger);">PV: ${n.hp_current} / ${n.hp_max}</span>
+                <div style="display:flex; align-items:center; gap:5px;">
+                  <input id="hpDelta_${n.id}" class="stat-delta-input" type="number" min="1" value="1" />
+                  <button class="icon-btn danger" onclick="applyNpcDelta(${n.id}, 'hp_current', -1, ${n.hp_max})">-</button>
+                  <button class="icon-btn" onclick="applyNpcDelta(${n.id}, 'hp_current', 1, ${n.hp_max})">+</button>
+                </div>
+              </div>
+              <div class="npc-vital-bar-track">
+                <div class="npc-vital-bar-fill hp" style="width:${hpPct}%;"></div>
               </div>
             </div>
-            <div class="npc-vital-bar-track">
-              <div class="npc-vital-bar-fill hp" style="width:${hpPct}%;"></div>
+
+            <div class="npc-vital-meter">
+              <div class="npc-vital-top">
+                <span class="stat-label mono" style="color:var(--info);">PD: ${n.pd_current} / ${n.pd_max}</span>
+                <div style="display:flex; align-items:center; gap:5px;">
+                  <input id="pdDelta_${n.id}" class="stat-delta-input" type="number" min="1" value="1" />
+                  <button class="icon-btn danger" onclick="applyNpcDelta(${n.id}, 'pd_current', -1, ${n.pd_max})">-</button>
+                  <button class="icon-btn" onclick="applyNpcDelta(${n.id}, 'pd_current', 1, ${n.pd_max})">+</button>
+                </div>
+              </div>
+              <div class="npc-vital-bar-track">
+                <div class="npc-vital-bar-fill pd" style="width:${pdPct}%;"></div>
+              </div>
             </div>
           </div>
 
-          <div class="npc-vital-meter">
-            <div class="npc-vital-top">
-              <span class="stat-label mono" style="color:var(--info);">PD: ${n.pd_current} / ${n.pd_max}</span>
-              <div style="display:flex; align-items:center; gap:5px;">
-                <input id="pdDelta_${n.id}" class="stat-delta-input" type="number" min="1" value="1" />
-                <button class="icon-btn danger" onclick="applyNpcDelta(${n.id}, 'pd_current', -1, ${n.pd_max})">-</button>
-                <button class="icon-btn" onclick="applyNpcDelta(${n.id}, 'pd_current', 1, ${n.pd_max})">+</button>
-              </div>
-            </div>
-            <div class="npc-vital-bar-track">
-              <div class="npc-vital-bar-fill pd" style="width:${pdPct}%;"></div>
-            </div>
+          <div style="font-size:14px; display:flex; flex-wrap:wrap; gap:7px; align-items:center;">
+            <span class="badge mono">FÍS d${n.attr_fisico || 4}</span>
+            <span class="badge mono">MEN d${n.attr_mente || 4}</span>
+            <span class="badge mono">EMO d${n.attr_emocao || 4}</span>
+            <span style="color:var(--text-muted); margin-left:4px;">| Perícias (&gt;d4):</span>
+            ${trainedSkills.length ? trainedSkills.map(s => {
+              const attrVal = s.attr === "Físico" ? (n.attr_fisico || 4) : s.attr === "Mente" ? (n.attr_mente || 4) : (n.attr_emocao || 4);
+              const skillVal = skills[s.key];
+              return `<span class="badge primary mono skill-badge-btn" title="Clique para rolar ${esc(n.name)}: ${s.key}" onclick="rollNpcSkillById(${n.id}, '${s.key}', ${attrVal}, ${skillVal})">${s.key} d${skillVal}</span>`;
+            }).join("") : `<span style="font-size:13.5px; color:var(--text-muted);">Todas em d4</span>`}
           </div>
-        </div>
-
-        <div style="font-size:14px; display:flex; flex-wrap:wrap; gap:7px; align-items:center;">
-          <span class="badge mono">FÍS d${n.attr_fisico || 4}</span>
-          <span class="badge mono">MEN d${n.attr_mente || 4}</span>
-          <span class="badge mono">EMO d${n.attr_emocao || 4}</span>
-          <span style="color:var(--text-muted); margin-left:4px;">| Perícias (&gt;d4):</span>
-          ${trainedSkills.length ? trainedSkills.map(s => {
-            const attrVal = s.attr === "Físico" ? (n.attr_fisico || 4) : s.attr === "Mente" ? (n.attr_mente || 4) : (n.attr_emocao || 4);
-            const skillVal = skills[s.key];
-            return `<span class="badge primary mono skill-badge-btn" title="Clique para rolar ${esc(n.name)}: ${s.key}" onclick="rollNpcSkillById(${n.id}, '${s.key}', ${attrVal}, ${skillVal})">${s.key} d${skillVal}</span>`;
-          }).join("") : `<span style="font-size:13.5px; color:var(--text-muted);">Todas em d4</span>`}
-        </div>
+        ` : ""}
 
         ${isEditing ? `
           <div class="inline-drawer-form" style="margin-top:12px;">
@@ -518,7 +534,7 @@ function renderNpcCardHtml(n) {
           </div>
         ` : ""}
 
-        ${n.actions ? `<div class="npc-actions-box"><strong>Ações &amp; Habilidades:</strong>
+        ${!playerView && n.actions ? `<div class="npc-actions-box"><strong>Ações &amp; Habilidades:</strong>
 ${esc(n.actions)}</div>` : ""}
       </div>
     </div>

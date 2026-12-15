@@ -974,6 +974,187 @@ async function submitImportCampaignJson() {
 }
 
 // =========================================================================
+// AUTENTICAÇÃO MESTRE / JOGADOR & CONVITES
+// =========================================================================
+function showAuthGate(visible, errorMessage = "") {
+  const overlay = $("authGateOverlay");
+  if (overlay) {
+    overlay.classList.toggle("hidden", !visible);
+  }
+  const errBox = $("authGateError");
+  if (errBox) {
+    if (errorMessage) {
+      errBox.textContent = errorMessage;
+      errBox.classList.remove("hidden");
+    } else {
+      errBox.textContent = "";
+      errBox.classList.add("hidden");
+    }
+  }
+}
+
+function selectLoginRole(role) {
+  const normalized = role === "player" ? "player" : "mestre";
+  state.authSelectedRole = normalized;
+  const mestreBtn = $("authRoleMestreBtn");
+  const playerBtn = $("authRolePlayerBtn");
+  if (mestreBtn) {
+    mestreBtn.classList.toggle("active", normalized === "mestre");
+    mestreBtn.setAttribute("aria-pressed", String(normalized === "mestre"));
+  }
+  if (playerBtn) {
+    playerBtn.classList.toggle("active", normalized === "player");
+    playerBtn.setAttribute("aria-pressed", String(normalized === "player"));
+  }
+  const loginBtn = $("googleLoginBtn");
+  if (loginBtn) {
+    loginBtn.textContent = normalized === "player"
+      ? "Continuar com Google como Jogador"
+      : "Continuar com Google como Mestre";
+  }
+}
+
+async function triggerGoogleLogin() {
+  const loginBtn = $("googleLoginBtn");
+  showAuthGate(true, "");
+  if (loginBtn) {
+    loginBtn.disabled = true;
+    loginBtn.textContent = "Conectando com Google...";
+  }
+  try {
+    await EscudoAuth.signInWithGoogle(state.authSelectedRole || "mestre");
+  } catch (error) {
+    const code = error?.code || "";
+    let message = "Não foi possível entrar com sua conta Google. Tente novamente.";
+    if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+      message = "O login foi cancelado antes de concluir. Selecione seu perfil e tente novamente.";
+    } else if (code === "auth/popup-blocked") {
+      message = "O navegador bloqueou a janela de login. Libere os pop-ups deste site e tente novamente.";
+    } else if (error?.message) {
+      message = error.message;
+    }
+    showAuthGate(true, message);
+  } finally {
+    if (loginBtn) {
+      loginBtn.disabled = false;
+      selectLoginRole(state.authSelectedRole || "mestre");
+    }
+  }
+}
+
+function resetClientDataOnSignOut() {
+  state.authUser = null;
+  state.viewAsPlayer = false;
+  state.campaigns = [];
+  state.scenes = [];
+  state.scene_links = [];
+  state.scene_media = [];
+  state.campaign_sounds = [];
+  state.scene_steps = [];
+  state.pois = [];
+  state.tests = [];
+  state.npcs = [];
+  state.npc_step_appearances = [];
+  state.items = [];
+  state.item_tests = [];
+  state.agents = [];
+  state.board_tokens = [];
+  state.board_markers = [];
+  state.boardSceneAssets = {};
+  state.activeCampaignId = null;
+  state.activeSceneId = null;
+  state.activeStepId = null;
+  cancelAllInlineForms(true);
+}
+
+function handleUnauthorizedSession(message = "") {
+  resetClientDataOnSignOut();
+  renderAll();
+  showAuthGate(true, message || "Sessão expirada. Entre novamente para continuar.");
+}
+
+async function logoutPortal() {
+  await EscudoAuth.signOutUser();
+  resetClientDataOnSignOut();
+  renderAll();
+  showAuthGate(true, "");
+}
+
+async function switchActiveAccountRole() {
+  if (!state.authUser) return;
+  const nextRole = state.authUser.role === "mestre" ? "player" : "mestre";
+  const res = await api("/api/auth/session", "POST", { role: nextRole });
+  state.authUser = res.user;
+  state.viewAsPlayer = nextRole === "player";
+  await loadAllData();
+}
+
+async function toggleViewAsPlayer() {
+  if (!state.authUser || state.authUser.role !== "mestre") return;
+  state.viewAsPlayer = !state.viewAsPlayer;
+  await loadAllData();
+}
+
+async function joinCampaignByCode(inputId = "joinCampaignCodeInput") {
+  const input = $(inputId);
+  const code = (input ? input.value : "").trim().toUpperCase();
+  if (!code) {
+    alert("Informe o código de convite da campanha.");
+    return;
+  }
+  try {
+    const res = await api("/api/campaigns/join", "POST", { invite_code: code });
+    if (input) input.value = "";
+    const drawer = $("playerJoinDrawer");
+    if (drawer) drawer.classList.add("hidden");
+    const joinBtn = $("toggleJoinCampaignBtn");
+    if (joinBtn) joinBtn.classList.remove("active");
+    if (res && res.campaign_id) {
+      state.activeCampaignId = res.campaign_id;
+    }
+    await loadAllData();
+  } catch (error) {
+    alert(error.message || "Não foi possível entrar na campanha.");
+  }
+}
+
+async function copyCampaignInviteCode() {
+  const camp = getActiveCampaign();
+  if (!camp || !camp.invite_code) return;
+  try {
+    await navigator.clipboard.writeText(camp.invite_code);
+    const btn = $("copyInviteCodeBtn");
+    if (btn) {
+      btn.textContent = "Copiado!";
+      window.setTimeout(() => {
+        if ($("copyInviteCodeBtn")) $("copyInviteCodeBtn").textContent = "Copiar";
+      }, 1500);
+    }
+  } catch {
+    alert(`Código de convite: ${camp.invite_code}`);
+  }
+}
+
+async function rotateCampaignInviteCode() {
+  const camp = getActiveCampaign();
+  if (!camp) return;
+  if (!confirm("Gerar um novo código de convite invalidará o código anterior para novos acessos. Continuar?")) {
+    return;
+  }
+  const res = await api(`/api/campaigns/${camp.id}/rotate_invite`, "POST", {});
+  if (res && res.invite_code) {
+    camp.invite_code = res.invite_code;
+    renderSidebar();
+  }
+}
+
+async function saveAgentPlayerEmail(agentId, rawEmail) {
+  const cleanEmail = String(rawEmail || "").trim().toLowerCase();
+  await api(`/api/agents/${agentId}`, "PUT", { player_email: cleanEmail });
+  await loadAllData();
+}
+
+// =========================================================================
 // LISTENERS INICIAIS
 // =========================================================================
 $("themeSelect").onchange = (e) => {
@@ -1012,4 +1193,45 @@ $("deleteCampaignBtn").onclick = deleteCampaign;
 $("newSceneBtn").onclick = createScene;
 $("toggleDiceBtn").onclick = toggleDiceSidebar;
 
-loadAllData();
+function initAuthPortal() {
+  selectLoginRole(state.authSelectedRole || "mestre");
+  if (typeof EscudoAuth === "undefined") {
+    showAuthGate(true, "Serviço de autenticação não carregado.");
+    return;
+  }
+
+  let syncGeneration = 0;
+  EscudoAuth.onAuthChange(async (firebaseUser, token) => {
+    const gen = ++syncGeneration;
+    if (!firebaseUser || !token) {
+      resetClientDataOnSignOut();
+      state.authReady = true;
+      renderAll();
+      showAuthGate(true, "");
+      return;
+    }
+
+    try {
+      const pendingRole = EscudoAuth.getPendingRole();
+      let sessionRes;
+      if (pendingRole) {
+        sessionRes = await api("/api/auth/session", "POST", { role: pendingRole });
+        EscudoAuth.clearPendingRole();
+      } else {
+        sessionRes = await api("/api/auth/me");
+      }
+      if (gen !== syncGeneration) return;
+      state.authUser = sessionRes.user;
+      state.authReady = true;
+      state.viewAsPlayer = state.authUser.role === "player";
+      selectLoginRole(state.authUser.role);
+      showAuthGate(false, "");
+      await loadAllData();
+    } catch (error) {
+      if (gen !== syncGeneration) return;
+      showAuthGate(true, error.message || "Falha ao autenticar sessão no servidor.");
+    }
+  });
+}
+
+initAuthPortal();

@@ -17,6 +17,22 @@ let boardVideoNeedsGesture = false;
 let boardVideoPlaybackBlocked = false;
 const boardSoundPlayers = new Map();
 
+function boardIsPlayerView() {
+  return typeof isPlayerView === "function" ? isPlayerView() : false;
+}
+
+function boardMediaUrl(url) {
+  return typeof authMediaUrl === "function" ? authMediaUrl(url) : url;
+}
+
+function boardCanEditToken(token) {
+  if (state.boardGameMode || !token || Number(token.locked) === 1) return false;
+  if (!boardIsPlayerView()) return true;
+  if (token.entity_type !== "agent") return false;
+  const agent = (state.agents || []).find((entry) => entry.id === token.entity_id);
+  return Boolean(agent && agent.is_mine);
+}
+
 function roundToDevicePixel(value) {
   const pixelRatio = Number(window.devicePixelRatio) || 1;
   return Math.round(value * pixelRatio) / pixelRatio;
@@ -145,8 +161,20 @@ function renderBoardWorkspace() {
     state.viewMode === "board" && state.boardGameMode
   );
   const main = $("mainWorkspace");
+  const playerView = boardIsPlayerView();
   if (!state.activeCampaignId) {
-    main.innerHTML = `
+    main.innerHTML = playerView
+      ? `
+      <div class="empty-state">
+        <h2>NENHUMA CAMPANHA ATIVA</h2>
+        <p>Entre em uma campanha com o código do Mestre para abrir o tabuleiro.</p>
+        <div class="player-join-inline-box">
+          <input id="boardEmptyJoinCode" placeholder="Código de convite (ex: AB12CD)" maxlength="16" aria-label="Código de convite da campanha" />
+          <button class="primary" onclick="joinCampaignByCode($('boardEmptyJoinCode').value)">Entrar na Campanha</button>
+        </div>
+      </div>
+    `
+      : `
       <div class="empty-state">
         <h2>NENHUMA CAMPANHA ATIVA</h2>
         <p>Crie ou selecione uma campanha para abrir o tabuleiro.</p>
@@ -175,6 +203,7 @@ function renderBoardWorkspace() {
 
 function renderCampaignBoard() {
   const main = $("mainWorkspace");
+  const playerView = boardIsPlayerView();
   const offset = state.boardOverviewOffsets[state.activeCampaignId] || { x: 0, y: 0 };
   const scenes = state.scenes
     .filter((scene) => scene.campaign_id === state.activeCampaignId)
@@ -195,11 +224,11 @@ function renderCampaignBoard() {
         <div>
           <div class="board-eyebrow">VISÃO GERAL DA CAMPANHA</div>
           <h2>Tabuleiro de cenas</h2>
-          <p>Arraste o fundo para navegar e as cenas para organizar o fluxo. Selecione uma cena para abrir seu mapa.</p>
+          <p>${playerView ? "Arraste o fundo para navegar e selecione uma cena para abrir seu mapa." : "Arraste o fundo para navegar e as cenas para organizar o fluxo. Selecione uma cena para abrir seu mapa."}</p>
         </div>
         <div class="board-toolbar-actions">
           <button type="button" aria-expanded="${!!state.boardOverviewSoundOpen}" onclick="toggleBoardOverviewSound()">Mesa de som</button>
-          <button class="primary" onclick="createScene()">+ Criar cena</button>
+          ${!playerView ? `<button class="primary" onclick="createScene()">+ Criar cena</button>` : ""}
         </div>
         ${state.boardOverviewSoundOpen ? renderBoardSoundPanel(true) : ""}
       </header>
@@ -245,15 +274,15 @@ function renderCampaignBoard() {
                   style="left:${Math.max(0, Number(scene.flow_x) || 0)}px;top:${Math.max(0, Number(scene.flow_y) || 0)}px;"
                   data-scene-id="${scene.id}"
                   onclick="openBoardSceneFromNode(event, ${scene.id})"
-                  onpointerdown="startSceneNodeDrag(event, ${scene.id})"
+                  ${!playerView ? `onpointerdown="startSceneNodeDrag(event, ${scene.id})"` : ""}
                   role="button"
                   tabindex="0"
                   onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openSceneBoard(${scene.id});}"
-                  title="Arraste para organizar; clique para abrir o mapa"
+                  title="${playerView ? "Clique para abrir o mapa" : "Arraste para organizar; clique para abrir o mapa"}"
                 >
                   <div class="board-scene-node-top">
                     <span class="board-scene-number">CENA ${String(index + 1).padStart(2, "0")}</span>
-                    <span class="board-scene-drag" aria-hidden="true">⠿</span>
+                    ${!playerView ? `<span class="board-scene-drag" aria-hidden="true">⠿</span>` : ""}
                   </div>
                   <strong>${esc(scene.title)}</strong>
                   <span class="board-scene-node-meta">
@@ -269,15 +298,17 @@ function renderCampaignBoard() {
           ` : `
             <div class="board-empty">
               <strong>Esta campanha ainda não tem cenas.</strong>
-              <p>Crie uma cena para começar a montar o fluxo e adicionar mapas.</p>
-              <button class="primary" onclick="createScene()">+ Criar primeira cena</button>
+              ${playerView
+                ? `<p>Aguarde o Mestre cadastrar cenas nesta campanha.</p>`
+                : `<p>Crie uma cena para começar a montar o fluxo e adicionar mapas.</p>
+                   <button class="primary" onclick="createScene()">+ Criar primeira cena</button>`}
             </div>
           `}
         </div>
 
         <aside class="board-side-panel board-links-panel">
           <h3>Transições</h3>
-          ${scenes.length > 1 ? `
+          ${!playerView ? (scenes.length > 1 ? `
             <label for="boardLinkFrom">Cena de origem</label>
             <select id="boardLinkFrom">
               ${scenes.map((scene) => `<option value="${scene.id}">${esc(scene.title)}</option>`).join("")}
@@ -289,7 +320,7 @@ function renderCampaignBoard() {
             <label for="boardLinkLabel">Rótulo (opcional)</label>
             <input id="boardLinkLabel" maxlength="120" placeholder="Ex.: Se encontrarem a pista" />
             <button class="primary board-wide-button" onclick="createBoardTransition()">+ Conectar cenas</button>
-          ` : `<p class="board-muted">Adicione pelo menos duas cenas para criar transições.</p>`}
+          ` : `<p class="board-muted">Adicione pelo menos duas cenas para criar transições.</p>`) : ""}
 
           <div class="board-link-list">
             ${links.length ? links.map((link) => {
@@ -301,7 +332,7 @@ function renderCampaignBoard() {
                     <strong>${esc(from.title)} → ${esc(to.title)}</strong>
                     ${link.label ? `<span>${esc(link.label)}</span>` : ""}
                   </div>
-                  <button class="icon-btn danger" title="Remover transição" onclick="deleteEntity('scene_links', ${link.id})">×</button>
+                  ${!playerView ? `<button class="icon-btn danger" title="Remover transição" onclick="deleteEntity('scene_links', ${link.id})">×</button>` : ""}
                 </div>
               `;
             }).join("") : `<p class="board-muted">Nenhuma transição cadastrada.</p>`}
@@ -383,7 +414,7 @@ function openBoardSceneFromNode(event, sceneId) {
 }
 
 function startSceneNodeDrag(event, sceneId) {
-  if (boardOverviewPanState || boardDragState || event.button !== 0 || event.target.closest("button")) return;
+  if (boardIsPlayerView() || boardOverviewPanState || boardDragState || event.button !== 0 || event.target.closest("button")) return;
   const node = event.currentTarget;
   const stage = node.parentElement;
   const nodeRect = node.getBoundingClientRect();
@@ -456,6 +487,11 @@ function renderSceneBoard(scene) {
   const nextScenes = getNextBoardScenes(scene.id);
   const previousScenes = getPreviousBoardScenes(scene.id);
 
+  const playerView = boardIsPlayerView();
+  const activeTab = playerView && !["sound", "dice"].includes(state.boardToolbarTab)
+    ? null
+    : state.boardToolbarTab;
+
   main.innerHTML = `
     <section class="board-workspace board-scene-workspace">
       <header class="board-toolbar board-map-toolbar ${state.boardToolbarCollapsed ? "is-collapsed" : ""}">
@@ -471,18 +507,23 @@ function renderSceneBoard(scene) {
           <div class="board-map-toolbar-content">
             <div class="board-map-toolbar-top">
               <div class="board-toolbar-tabs" role="group" aria-label="Controles do mapa">
-                <button type="button" data-board-toolbar-tab="map" aria-pressed="${state.boardToolbarTab === "map"}" onclick="setBoardToolbarTab('map')">Mapa</button>
-                <button type="button" data-board-toolbar-tab="tools" aria-pressed="${state.boardToolbarTab === "tools"}" onclick="setBoardToolbarTab('tools')">Ferramentas</button>
-                <button type="button" data-board-toolbar-tab="video" aria-pressed="${state.boardToolbarTab === "video"}" onclick="setBoardToolbarTab('video')">Vídeos</button>
-                <button type="button" data-board-toolbar-tab="image" aria-pressed="${state.boardToolbarTab === "image"}" onclick="setBoardToolbarTab('image')">Imagens</button>
-                <button type="button" data-board-toolbar-tab="sound" aria-pressed="${state.boardToolbarTab === "sound"}" onclick="setBoardToolbarTab('sound')">Mesa de som</button>
-                <button type="button" data-board-toolbar-tab="grid" aria-pressed="${state.boardToolbarTab === "grid"}" onclick="setBoardToolbarTab('grid')">Grade</button>
-                <button type="button" data-board-toolbar-tab="dice" aria-pressed="${state.boardToolbarTab === "dice"}" onclick="setBoardToolbarTab('dice')">Rolagem de dados</button>
+                ${!playerView ? `
+                  <button type="button" data-board-toolbar-tab="map" aria-pressed="${activeTab === "map"}" onclick="setBoardToolbarTab('map')">Mapa</button>
+                  <button type="button" data-board-toolbar-tab="tools" aria-pressed="${activeTab === "tools"}" onclick="setBoardToolbarTab('tools')">Ferramentas</button>
+                  <button type="button" data-board-toolbar-tab="video" aria-pressed="${activeTab === "video"}" onclick="setBoardToolbarTab('video')">Vídeos</button>
+                  <button type="button" data-board-toolbar-tab="image" aria-pressed="${activeTab === "image"}" onclick="setBoardToolbarTab('image')">Imagens</button>
+                ` : ""}
+                <button type="button" data-board-toolbar-tab="sound" aria-pressed="${activeTab === "sound"}" onclick="setBoardToolbarTab('sound')">Mesa de som</button>
+                ${!playerView ? `
+                  <button type="button" data-board-toolbar-tab="grid" aria-pressed="${activeTab === "grid"}" onclick="setBoardToolbarTab('grid')">Grade</button>
+                ` : ""}
+                <button type="button" data-board-toolbar-tab="dice" aria-pressed="${activeTab === "dice"}" onclick="setBoardToolbarTab('dice')">Rolagem de dados</button>
               </div>
-              <button class="icon-btn board-game-toggle" onclick="toggleBoardGameMode()">Modo jogo</button>
+              ${!playerView ? `<button class="icon-btn board-game-toggle" onclick="toggleBoardGameMode()">Modo jogo</button>` : ""}
               <button type="button" class="board-panel-collapse board-toolbar-collapse" onclick="toggleBoardToolbar()" aria-label="Recolher controles do mapa" title="Recolher controles"><span class="board-icon-chevron" aria-hidden="true"></span></button>
             </div>
-            <div class="board-toolbar-actions" data-board-toolbar-panel="map" ${state.boardToolbarTab !== "map" ? "hidden" : ""}>
+            ${!playerView ? `
+            <div class="board-toolbar-actions" data-board-toolbar-panel="map" ${activeTab !== "map" ? "hidden" : ""}>
             <label class="board-upload-button" for="boardMapUpload">Escolher mapa</label>
             <input id="boardMapUpload" type="file" accept="image/png,image/jpeg,image/webp" hidden onchange="uploadBoardMap(event, ${scene.id})" />
             ${image ? `<button class="icon-btn danger" onclick="clearBoardMap(${scene.id})">Remover mapa</button>` : ""}
@@ -512,7 +553,7 @@ function renderSceneBoard(scene) {
             ` : `<button type="button" class="icon-btn" disabled title="Não há próxima cena.">Avançar cena</button>`}
             <span id="boardPresentationStatus" class="board-presentation-status" role="status">${esc(state.boardPresentationStatus)}</span>
             </div>
-            <section class="board-floating-card board-toolbar-popover" data-board-toolbar-panel="tools" ${state.boardToolbarTab !== "tools" ? "hidden" : ""}>
+            <section class="board-floating-card board-toolbar-popover" data-board-toolbar-panel="tools" ${activeTab !== "tools" ? "hidden" : ""}>
               <section class="board-tool-section">
                 <h3>Adicionar token</h3>
                 <label for="boardEntitySelect">Ficha</label>
@@ -547,8 +588,10 @@ function renderSceneBoard(scene) {
             </section>
             ${renderBoardMediaPanel(scene.id, "video", sceneMedia)}
             ${renderBoardMediaPanel(scene.id, "image", sceneMedia)}
+            ` : ""}
             ${renderBoardSoundPanel()}
-            <div class="board-toolbar-actions" data-board-toolbar-panel="grid" ${state.boardToolbarTab !== "grid" ? "hidden" : ""}>
+            ${!playerView ? `
+            <div class="board-toolbar-actions" data-board-toolbar-panel="grid" ${activeTab !== "grid" ? "hidden" : ""}>
             <label class="board-grid-toggle">
               <input type="checkbox" ${scene.grid_enabled ? "checked" : ""} onchange="updateBoardSettings(${scene.id}, 'grid_enabled', this.checked ? 1 : 0)" />
               Grade
@@ -564,7 +607,8 @@ function renderSceneBoard(scene) {
               Encaixar
             </label>
             </div>
-            <section class="board-floating-card board-toolbar-popover board-dice-card" data-board-toolbar-panel="dice" ${state.boardToolbarTab !== "dice" ? "hidden" : ""}>
+            ` : ""}
+            <section class="board-floating-card board-toolbar-popover board-dice-card" data-board-toolbar-panel="dice" ${activeTab !== "dice" ? "hidden" : ""}>
               <h3>Rolagem visual</h3>
               <div class="board-dice-inputs">
                 <label>Atributo<select id="boardAttrDie" onchange="state.boardDice.attribute = Number(this.value)">${renderBoardDieOptions(state.boardDice.attribute)}</select></label>
@@ -656,16 +700,19 @@ function renderSceneBoard(scene) {
 }
 
 function renderBoardSoundPanel(overview = false) {
+  const playerView = boardIsPlayerView();
   const sounds = state.campaign_sounds.filter((sound) => sound.campaign_id === state.activeCampaignId);
   return `
     <section class="board-floating-card board-toolbar-popover board-sound-panel ${overview ? "board-overview-sound" : ""}"
       ${overview ? "" : `data-board-toolbar-panel="sound" ${state.boardToolbarTab !== "sound" ? "hidden" : ""}`}>
       <section class="board-tool-section">
         <h3>Mesa de som</h3>
-        <label for="boardSoundFile">Áudio MP3, WAV, OGG ou M4A</label>
-        <input id="boardSoundFile" type="file" accept=".mp3,.wav,.ogg,.m4a,audio/mpeg,audio/wav,audio/ogg,audio/mp4" />
-        <button type="button" class="board-wide-button" onclick="addCampaignSound()">+ Salvar áudio</button>
-        <p class="board-muted">Toque várias faixas ao mesmo tempo. Os áudios ficam nesta campanha e não acompanham o backup JSON.</p>
+        ${!playerView ? `
+          <label for="boardSoundFile">Áudio MP3, WAV, OGG ou M4A</label>
+          <input id="boardSoundFile" type="file" accept=".mp3,.wav,.ogg,.m4a,audio/mpeg,audio/wav,audio/ogg,audio/mp4" />
+          <button type="button" class="board-wide-button" onclick="addCampaignSound()">+ Salvar áudio</button>
+          <p class="board-muted">Toque várias faixas ao mesmo tempo. Os áudios ficam nesta campanha e não acompanham o backup JSON.</p>
+        ` : `<p class="board-muted">Reproduza e ajuste o volume das trilhas liberadas pelo Mestre.</p>`}
         ${sounds.map((sound) => {
           const player = boardSoundPlayers.get(sound.id);
           return `
@@ -674,7 +721,7 @@ function renderBoardSoundPanel(overview = false) {
               <div class="board-sound-actions">
                 <button type="button" id="boardSoundPlay${sound.id}" onclick="toggleBoardSound(${sound.id})">${player && !player.paused ? "Pausar" : "Reproduzir"}</button>
                 <label><input type="checkbox" ${player?.loop ? "checked" : ""} onchange="setBoardSoundLoop(${sound.id}, this.checked)" /> Loop</label>
-                <button type="button" class="danger" onclick="deleteCampaignSound(${sound.id})" aria-label="Excluir ${esc(sound.title)}">×</button>
+                ${!playerView ? `<button type="button" class="danger" onclick="deleteCampaignSound(${sound.id})" aria-label="Excluir ${esc(sound.title)}">×</button>` : ""}
               </div>
               <label class="board-sound-volume">Volume <input type="range" min="0" max="1" step="0.05" value="${player ? player.volume : 1}" aria-label="Volume de ${esc(sound.title)}" oninput="setBoardSoundVolume(${sound.id}, this.value)" /></label>
             </div>`;
@@ -703,7 +750,7 @@ function getBoardSoundPlayer(id) {
     sound.id === id && sound.campaign_id === state.activeCampaignId
   )) throw new Error("Áudio não encontrado nesta campanha.");
   if (!boardSoundPlayers.has(id)) {
-    const player = new Audio(`/api/campaign_sounds/${id}/audio`);
+    const player = new Audio(boardMediaUrl(`/api/campaign_sounds/${id}/audio`));
     const updateButton = () => {
       const button = $(`boardSoundPlay${id}`);
       if (button) button.textContent = player.paused ? "Reproduzir" : "Pausar";
@@ -900,6 +947,7 @@ function getBoardMarkerDetails(marker) {
 }
 
 function renderBoardContextMenu() {
+  if (boardIsPlayerView()) return "";
   const context = state.boardContextMenu;
   if (!context) return "";
   const table = context.kind === "token" ? "board_tokens" : "board_markers";
@@ -920,7 +968,7 @@ function renderBoardContextMenu() {
 }
 
 function openBoardContextMenu(event, kind, id) {
-  if (state.boardGameMode) {
+  if (state.boardGameMode || boardIsPlayerView()) {
     event.preventDefault();
     return;
   }
@@ -943,6 +991,7 @@ function closeBoardContextMenu() {
 }
 
 async function toggleBoardElementLock(kind, id) {
+  if (boardIsPlayerView()) return;
   const table = kind === "token" ? "board_tokens" : "board_markers";
   const record = state[table].find((entry) => entry.id === id);
   if (!record) return;
@@ -971,9 +1020,11 @@ function selectBoardMarker(event, markerId) {
 
 function startBoardElementDrag(event, kind, id) {
   if (state.boardGameMode || event.button !== 0) return;
+  if (kind === "marker" && boardIsPlayerView()) return;
   const table = kind === "token" ? "board_tokens" : "board_markers";
   const record = state[table].find((entry) => entry.id === id);
   if (!record || Number(record.locked) === 1) return;
+  if (kind === "token" && !boardCanEditToken(record)) return;
   event.preventDefault();
   event.stopPropagation();
   const node = event.currentTarget;
@@ -1313,7 +1364,7 @@ async function downloadSceneMedia(mediaId) {
       "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"
     };
     const extension = extensions[mime];
-    const source = media.video_url || media.data_url;
+    const source = media.video_url ? boardMediaUrl(media.video_url) : media.data_url;
     if (!extension || !source) throw new Error("Formato de mídia inválido.");
     const name = media.title.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").replace(/[. ]+$/g, "") || "midia";
     const link = document.createElement("a");
@@ -1543,7 +1594,7 @@ async function handleBoardPresentation(message) {
     overlay.id = "boardPresentation";
     overlay.className = "board-presentation";
     const element = document.createElement(media.kind === "video" ? "video" : "img");
-    element.src = media.video_url || media.data_url;
+    element.src = media.video_url ? boardMediaUrl(media.video_url) : media.data_url;
     if (media.kind === "video") {
       boardActiveVideo = element;
       boardActiveVideoId = media.id;
@@ -1899,7 +1950,7 @@ function moveSelectedBoardTokenByGrid(dx, dy) {
   const token = selection?.type === "token"
     ? state.board_tokens.find((entry) => entry.id === selection.id)
     : null;
-  if (Number(token?.locked) === 1) return;
+  if (!boardCanEditToken(token)) return;
   const stage = $("boardMapStage");
   const scene = state.scenes.find((entry) => entry.id === token?.scene_id);
   const gridSize = getBoardGridStep(scene);

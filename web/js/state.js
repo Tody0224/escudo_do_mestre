@@ -18,6 +18,10 @@ let state = {
   board_tokens: [],
   board_markers: [],
   boardSceneAssets: {},
+  authUser: null,
+  authReady: false,
+  authSelectedRole: "mestre",
+  viewAsPlayer: false,
   activeCampaignId: null,
   activeSceneId: null,
   activeStepId: null,
@@ -196,34 +200,80 @@ function parseAgentData(raw) {
 }
 
 // =========================================================================
-// COMUNICAÇÃO COM O SERVIDOR PYTHON + SQLITE
+// PERFIL MESTRE / JOGADOR & COMUNICAÇÃO AUTENTICADA COM O SERVIDOR
 // =========================================================================
+function getActiveCampaign() {
+  return state.campaigns.find((c) => c.id === state.activeCampaignId) || null;
+}
+
+function isActiveCampaignOwner() {
+  const camp = getActiveCampaign();
+  return Boolean(camp && camp.is_owner);
+}
+
+function isPlayerView() {
+  if (state.viewAsPlayer) return true;
+  if (state.authUser && state.authUser.role === "player") return true;
+  const camp = getActiveCampaign();
+  if (camp && camp.member_role === "player") return true;
+  return false;
+}
+
+function authMediaUrl(url) {
+  if (!url || typeof url !== "string" || url.startsWith("data:")) return url;
+  if (typeof EscudoAuth === "undefined" || typeof EscudoAuth.getCachedToken !== "function") {
+    return url;
+  }
+  const token = EscudoAuth.getCachedToken();
+  if (!token) return url;
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}token=${encodeURIComponent(token)}`;
+}
+
 async function api(path, method = "GET", body = null, contentType = "application/json") {
   const status = $("saveStatus");
   const isWrite = method !== "GET";
   if (isWrite && state.boardGameMode) {
     const error = new Error("O modo jogo é somente para exibição.");
-    status.textContent = "Modo jogo · somente leitura";
-    status.title = error.message;
+    if (status) {
+      status.textContent = "Modo jogo · somente leitura";
+      status.title = error.message;
+    }
     throw error;
   }
-  if (isWrite) {
+  if (isWrite && status) {
     status.textContent = "Salvando...";
     status.removeAttribute("title");
   }
 
-  const opts = { method, headers: { "Content-Type": contentType } };
+  let requestPath = path;
+  if (
+    requestPath === "/api/data" &&
+    (state.viewAsPlayer || state.authUser?.role === "player")
+  ) {
+    requestPath = "/api/data?viewAs=player";
+  }
+
+  const headers = { "Content-Type": contentType };
+  if (typeof EscudoAuth !== "undefined" && typeof EscudoAuth.getToken === "function") {
+    const token = await EscudoAuth.getToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  }
+
+  const opts = { method, headers };
   if (body) opts.body = contentType === "application/json" ? JSON.stringify(body) : body;
   try {
-    const res = await fetch(path, opts);
-    const contentType = (res.headers.get("Content-Type") || "")
+    const res = await fetch(requestPath, opts);
+    const respType = (res.headers.get("Content-Type") || "")
       .split(";")[0]
       .trim()
       .toLowerCase();
-    if (contentType !== "application/json") {
+    if (respType !== "application/json") {
       throw new Error(
-        `A API respondeu sem JSON (${res.status}) para ${path}. ` +
-        "Encerre e reinicie server.py para carregar as rotas atualizadas."
+        `A API respondeu sem JSON (${res.status}) para ${requestPath}. ` +
+        "Verifique a conexão com o servidor."
       );
     }
 
@@ -232,21 +282,25 @@ async function api(path, method = "GET", body = null, contentType = "application
       data = await res.json();
     } catch {
       throw new Error(
-        `A API retornou JSON inválido (${res.status}) para ${path}. ` +
-        "Encerre e reinicie server.py e tente novamente."
+        `A API retornou JSON inválido (${res.status}) para ${requestPath}.`
       );
+    }
+    if (res.status === 401 && typeof handleUnauthorizedSession === "function") {
+      handleUnauthorizedSession(data?.error);
     }
     if (!res.ok) {
       throw new Error(data.error || `Requisição falhou (${res.status}).`);
     }
-    if (isWrite) {
+    if (isWrite && status) {
       status.textContent = "Salvo";
       boardSyncChannel?.postMessage({ type: "data-updated" });
     }
     return data;
   } catch (error) {
-    status.textContent = isWrite ? "Falha ao salvar" : "Falha ao carregar";
-    status.title = error.message || "Falha de comunicação com o servidor.";
+    if (status) {
+      status.textContent = isWrite ? "Falha ao salvar" : "Falha ao carregar";
+      status.title = error.message || "Falha de comunicação com o servidor.";
+    }
     console.error("Falha na API:", error);
     throw error;
   }

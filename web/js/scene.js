@@ -4,6 +4,8 @@
 function renderWorkspace() {
   const main = $("mainWorkspace");
 
+  const playerView = isPlayerView();
+
   if (!state.activeCampaignId) {
     _lastRenderContext = {
       viewMode: "scene",
@@ -13,7 +15,18 @@ function renderWorkspace() {
       sectionFilter: null,
       sheetFilter: null
     };
-    main.innerHTML = `
+    main.innerHTML = playerView
+      ? `
+      <div class="empty-state">
+        <h2>NENHUMA CAMPANHA ATIVA</h2>
+        <p>Informe o código de convite compartilhado pelo Mestre para entrar na campanha.</p>
+        <div class="player-join-inline-box">
+          <input id="sceneEmptyJoinCode" placeholder="Código de convite (ex: AB12CD)" maxlength="16" aria-label="Código de convite da campanha" />
+          <button class="primary" onclick="joinCampaignByCode($('sceneEmptyJoinCode').value)">Entrar na Campanha</button>
+        </div>
+      </div>
+    `
+      : `
       <div class="empty-state">
         <h2>NENHUMA CAMPANHA ATIVA</h2>
         <p>Crie uma campanha na barra lateral para estruturar suas cenas, etapas, pontos de interesse, testes e itens.</p>
@@ -33,7 +46,14 @@ function renderWorkspace() {
       sectionFilter: null,
       sheetFilter: null
     };
-    main.innerHTML = `
+    main.innerHTML = playerView
+      ? `
+      <div class="empty-state">
+        <h2>AGUARDANDO CENAS DO MESTRE</h2>
+        <p>O Mestre ainda não liberou cenas nesta campanha.</p>
+      </div>
+    `
+      : `
       <div class="empty-state">
         <h2>CAMPANHA SEM CENAS SELECIONADAS</h2>
         <p>Adicione uma cena para organizar as etapas, pontos de interesse, testes e itens da sessão.</p>
@@ -86,7 +106,7 @@ function renderWorkspace() {
     <div class="scene-topbar">
       <div class="scene-title-row">
         <span class="dossier-tag mono">CENA</span>
-        <input id="sceneTitleInput" class="scene-title-input" value="${esc(scene.title)}" onchange="updateSceneTitle(this.value)" />
+        <input id="sceneTitleInput" class="scene-title-input" value="${esc(scene.title)}" ${playerView ? "readonly" : `onchange="updateSceneTitle(this.value)"`} />
       </div>
 
       <div class="scene-view-pills">
@@ -99,9 +119,11 @@ function renderWorkspace() {
         <button class="pill-btn" onclick="openSceneBoard(${scene.id})" title="Abrir o mapa e os tokens desta cena">
           Abrir no Tabuleiro
         </button>
-        <button class="pill-btn" style="margin-left:auto; border-color:var(--border-accent); color:var(--primary);" onclick="loadSceneEncounterIntoCombat(false); setMainView('combat');" title="Levar os Agentes e NPCs desta cena para o Rastreador de Combate">
-          ⚔ Abrir no Rastreador de Combate
-        </button>
+        ${!playerView ? `
+          <button class="pill-btn" style="margin-left:auto; border-color:var(--border-accent); color:var(--primary);" onclick="loadSceneEncounterIntoCombat(false); setMainView('combat');" title="Levar os Agentes e NPCs desta cena para o Rastreador de Combate">
+            ⚔ Abrir no Rastreador de Combate
+          </button>
+        ` : ""}
       </div>
     </div>
 
@@ -125,12 +147,14 @@ function renderWorkspace() {
               `;
             }).join("")}
 
-            <button class="primary icon-btn" onclick="state.showNewStepForm = !state.showNewStepForm; renderWorkspace();">
-              ${state.showNewStepForm ? "Fechar Formulário" : "+ Nova Etapa"}
-            </button>
+            ${!playerView ? `
+              <button class="primary icon-btn" onclick="state.showNewStepForm = !state.showNewStepForm; renderWorkspace();">
+                ${state.showNewStepForm ? "Fechar Formulário" : "+ Nova Etapa"}
+              </button>
+            ` : ""}
           </div>
 
-          ${state.showNewStepForm ? `
+          ${!playerView && state.showNewStepForm ? `
             <div class="inline-drawer-form">
               <strong style="display:block; font-size:15px; margin-bottom:10px;">Adicionar Nova Aba de Etapa</strong>
               <div style="margin-bottom:10px;">
@@ -148,15 +172,17 @@ function renderWorkspace() {
             </div>
           ` : ""}
 
-          ${sceneSteps.length === 0 && !state.showNewStepForm ? `
+          ${sceneSteps.length === 0 && (playerView || !state.showNewStepForm) ? `
             <div class="step-card" style="text-align:center; color:var(--text-muted); padding:28px; font-size:15px;">
-              Nenhuma etapa cadastrada nesta cena. Clique em <strong>+ Nova Etapa</strong> acima para criar a primeira aba:
-              <div class="mono" style="font-size:13px; margin-top:8px;">Etapa (Narração) → Pontos de Interesse (Locais/Objetos) → Testes & Itens</div>
+              ${playerView
+                ? "Nenhuma etapa registrada nesta cena até o momento."
+                : `Nenhuma etapa cadastrada nesta cena. Clique em <strong>+ Nova Etapa</strong> acima para criar a primeira aba:
+                   <div class="mono" style="font-size:13px; margin-top:8px;">Etapa (Narração) → Pontos de Interesse (Locais/Objetos) → Testes & Itens</div>`}
             </div>
           ` : ""}
 
           ${activeStep ? renderStepBlock(activeStep, activeStepIdx, sceneSteps.length) : ""}
-          ${renderUnassignedSceneContentHtml(scene, sceneSteps)}
+          ${!playerView ? renderUnassignedSceneContentHtml(scene, sceneSteps) : ""}
         </section>
         ${renderSceneContextRailHtml(scene.id, sceneNpcs, activeStepNpcs, activeStep)}
       ` : ""}
@@ -168,14 +194,16 @@ function renderWorkspace() {
               <span>NPCs & Ameaças da Cena</span>
               <span class="badge danger mono">${sceneNpcs.length}</span>
             </div>
-            <button class="primary icon-btn" onclick="state.showNewNpcForm = !state.showNewNpcForm; renderWorkspace();">
-              ${state.showNewNpcForm ? "Fechar Formulário" : "+ Novo NPC / Criatura"}
-            </button>
+            ${!playerView ? `
+              <button class="primary icon-btn" onclick="state.showNewNpcForm = !state.showNewNpcForm; renderWorkspace();">
+                ${state.showNewNpcForm ? "Fechar Formulário" : "+ Novo NPC / Criatura"}
+              </button>
+            ` : ""}
           </div>
 
-          ${state.showNewNpcForm ? renderNewNpcFormHtml() : ""}
+          ${!playerView && state.showNewNpcForm ? renderNewNpcFormHtml() : ""}
 
-          ${sceneNpcs.length === 0 && !state.showNewNpcForm ? `
+          ${sceneNpcs.length === 0 && (playerView || !state.showNewNpcForm) ? `
             <div style="font-size:14.5px; color:var(--text-muted); padding:8px 4px;">
               Nenhum NPC ou criatura vinculado a esta cena.
             </div>
@@ -318,11 +346,12 @@ function toggleStepNarration(stepId) {
 // NÍVEL 2: ETAPA (NARRAÇÃO + PONTOS DE INTERESSE [LOCAIS / OBJETOS])
 // =========================================================================
 function renderStepBlock(st, idx, totalSteps) {
-  const isEditing = state.editingStepId === st.id;
+  const playerView = isPlayerView();
+  const isEditing = !playerView && state.editingStepId === st.id;
   const stepPois = state.pois.filter(
     (p) => p.scene_id === st.scene_id && p.step_id === st.id
   );
-  const isAddingPoi = state.openAddPoiStepId === st.id;
+  const isAddingPoi = !playerView && state.openAddPoiStepId === st.id;
   const activePoi = stepPois.find((p) => p.id === state.activePoiByStep[st.id]) || stepPois[0] || null;
   const isNarrationExpanded = state.expandedNarrationStepId === st.id;
   const hasLongNarration = (st.narration || "").length > 260;
@@ -336,15 +365,17 @@ function renderStepBlock(st, idx, totalSteps) {
           <strong class="step-card-title">${esc(st.title)}</strong>
           ${st.completed ? `<span class="badge success">✓ Concluída</span>` : ""}
         </div>
-        <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button class="icon-btn" title="Mover Aba para Esquerda" ${idx === 0 ? "disabled" : ""} onclick="moveSceneStep(${st.id}, -1)">←</button>
-          <button class="icon-btn" title="Mover Aba para Direita" ${idx === totalSteps - 1 ? "disabled" : ""} onclick="moveSceneStep(${st.id}, 1)">→</button>
-          <button class="icon-btn" onclick="toggleStepCompleted(${st.id}, ${st.completed ? 0 : 1})">
-            ${st.completed ? "Reabrir" : "Concluir"}
-          </button>
-          <button class="icon-btn" onclick="toggleEditStep(${st.id})">${isEditing ? "Cancelar" : "Editar"}</button>
-          <button class="icon-btn danger" onclick="deleteEntity('scene_steps', ${st.id})">✕</button>
-        </div>
+        ${!playerView ? `
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="icon-btn" title="Mover Aba para Esquerda" ${idx === 0 ? "disabled" : ""} onclick="moveSceneStep(${st.id}, -1)">←</button>
+            <button class="icon-btn" title="Mover Aba para Direita" ${idx === totalSteps - 1 ? "disabled" : ""} onclick="moveSceneStep(${st.id}, 1)">→</button>
+            <button class="icon-btn" onclick="toggleStepCompleted(${st.id}, ${st.completed ? 0 : 1})">
+              ${st.completed ? "Reabrir" : "Concluir"}
+            </button>
+            <button class="icon-btn" onclick="toggleEditStep(${st.id})">${isEditing ? "Cancelar" : "Editar"}</button>
+            <button class="icon-btn danger" onclick="deleteEntity('scene_steps', ${st.id})">✕</button>
+          </div>
+        ` : ""}
       </div>
 
       <div class="step-card-body">
@@ -383,9 +414,11 @@ function renderStepBlock(st, idx, totalSteps) {
           <div class="step-pois-wrapper">
             <div class="step-sub-header">
               <span class="step-sub-title">Pontos de Interesse (${stepPois.length})</span>
-              <button class="primary icon-btn" onclick="toggleAddPoiInStep(${st.id})">
-                ${isAddingPoi ? "Cancelar" : "+ Ponto de Interesse (Local / Objeto)"}
-              </button>
+              ${!playerView ? `
+                <button class="primary icon-btn" onclick="toggleAddPoiInStep(${st.id})">
+                  ${isAddingPoi ? "Cancelar" : "+ Ponto de Interesse (Local / Objeto)"}
+                </button>
+              ` : ""}
             </div>
 
             ${stepPois.length > 0 ? `

@@ -39,3 +39,10 @@ htmlcov/
 
 # Logs
 *.log
+
+# Node.js / Ambiente / Verificação
+node_modules/
+.env
+.env.local
+.playwright-cli/
+

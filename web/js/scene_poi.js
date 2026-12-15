@@ -13,9 +13,10 @@ function renderPoiBlock(p) {
       item.scene_id === p.scene_id &&
       !state.item_tests.some((link) => link.item_id === item.id)
   );
-  const isEditingPoi = state.editingPoiId === p.id;
-  const isAddingTest = state.openAddTestPoiId === p.id;
-  const isAddingItem = state.openAddItemPoiId === p.id;
+  const playerView = isPlayerView();
+  const isEditingPoi = !playerView && state.editingPoiId === p.id;
+  const isAddingTest = !playerView && state.openAddTestPoiId === p.id;
+  const isAddingItem = !playerView && state.openAddItemPoiId === p.id;
   const poiType = p.poi_type || "Objeto";
   const isLocal = poiType === "Local";
 
@@ -30,13 +31,15 @@ function renderPoiBlock(p) {
             <strong class="poi-card-title">${esc(p.title)}</strong>
             ${p.discovered ? `<span class="badge success">✓ Inspecionado</span>` : ""}
           </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button class="icon-btn" onclick="togglePoi(${p.id}, ${p.discovered ? 0 : 1})">
-              ${p.discovered ? "Desmarcar" : "Marcar Inspecionado"}
-            </button>
-            <button class="icon-btn" onclick="toggleEditPoi(${p.id})">Editar</button>
-            <button class="icon-btn danger" title="Excluir Ponto de Interesse" onclick="deleteEntity('pois', ${p.id})">✕</button>
-          </div>
+          ${!playerView ? `
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="icon-btn" onclick="togglePoi(${p.id}, ${p.discovered ? 0 : 1})">
+                ${p.discovered ? "Desmarcar" : "Marcar Inspecionado"}
+              </button>
+              <button class="icon-btn" onclick="toggleEditPoi(${p.id})">Editar</button>
+              <button class="icon-btn danger" title="Excluir Ponto de Interesse" onclick="deleteEntity('pois', ${p.id})">✕</button>
+            </div>
+          ` : ""}
         </div>
 
         <div class="poi-card-body">
@@ -46,9 +49,11 @@ function renderPoiBlock(p) {
             <div class="poi-zone-block">
               <div class="poi-child-header">
                 <span class="poi-child-title">Testes de Ação neste ${esc(poiType)} (${poiTests.length})</span>
-                <button class="icon-btn primary" onclick="toggleAddTestInPoi(${p.id})">
-                  ${isAddingTest ? "Cancelar" : "+ Adicionar Teste"}
-                </button>
+                ${!playerView ? `
+                  <button class="icon-btn primary" onclick="toggleAddTestInPoi(${p.id})">
+                    ${isAddingTest ? "Cancelar" : "+ Adicionar Teste"}
+                  </button>
+                ` : ""}
               </div>
 
               ${isAddingTest ? renderPoiTestFormHtml(p.id, p.step_id, null) : ""}
@@ -63,15 +68,17 @@ function renderPoiBlock(p) {
             <div class="poi-zone-block">
               <div class="poi-child-header">
                 <span class="poi-child-title">Achados diretos sem teste neste ${esc(poiType)} (${poiItems.length})</span>
-                <button class="icon-btn" onclick="toggleAddItemInPoi(${p.id})">
-                  ${isAddingItem ? "Cancelar" : "+ Achado direto"}
-                </button>
+                ${!playerView ? `
+                  <button class="icon-btn" onclick="toggleAddItemInPoi(${p.id})">
+                    ${isAddingItem ? "Cancelar" : "+ Achado direto"}
+                  </button>
+                ` : ""}
               </div>
 
               ${isAddingItem ? renderPoiItemFormHtml(p.id, null) : ""}
 
               ${poiItems.length === 0 && !isAddingItem ? `
-                <div style="font-size:13.5px; color:var(--text-muted);">Nenhum achado direto. Para associar itens a testes, use a seção de itens no cartão do teste.</div>
+                <div style="font-size:13.5px; color:var(--text-muted);">${playerView ? "Nenhum achado direto revelado." : "Nenhum achado direto. Para associar itens a testes, use a seção de itens no cartão do teste."}</div>
               ` : ""}
 
               ${poiItems.map(i => renderPoiItemCard(i)).join("")}
@@ -184,7 +191,8 @@ function isTermoMechanic(t) {
 }
 
 function renderPoiTestCard(t) {
-  if (state.editingTestId === t.id) {
+  const playerView = isPlayerView();
+  if (!playerView && state.editingTestId === t.id) {
     return renderPoiTestFormHtml(t.poi_id, t.step_id, t);
   }
 
@@ -204,10 +212,10 @@ function renderPoiTestCard(t) {
         (link) => link.item_id === item.id && link.test_id === t.id
       )
   );
-  const isAddingItem = state.openAddItemTestId === t.id;
-  const isLinkingItem = state.openLinkItemTestId === t.id;
+  const isAddingItem = !playerView && state.openAddItemTestId === t.id;
+  const isLinkingItem = !playerView && state.openLinkItemTestId === t.id;
   const inlineRoll = state.testLastRolls[t.id];
-  const showTermo = isTermoMechanic(t);
+  const showTermo = !playerView && isTermoMechanic(t);
   const isSpecialMechanic = t.mechanic_key && t.mechanic_key !== "padrao";
 
   return `
@@ -219,24 +227,26 @@ function renderPoiTestCard(t) {
           <span class="badge primary">${esc(t.attribute)} + ${esc(t.skill)}</span>
           ${isSpecialMechanic ? `<span class="badge warning">${esc(t.mechanic_name)}</span>` : ""}
         </div>
-        <div style="display:flex; align-items:center; gap:6px;">
-          <span class="dt-shield mono">DT ${t.dt}</span>
-          <button class="icon-btn" onclick="toggleEditTest(${t.id})">Editar</button>
-          <button class="icon-btn danger" title="Excluir Teste" onclick="deleteEntity('tests', ${t.id})">✕</button>
-        </div>
+        ${!playerView ? `
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span class="dt-shield mono">DT ${t.dt}</span>
+            <button class="icon-btn" onclick="toggleEditTest(${t.id})">Editar</button>
+            <button class="icon-btn danger" title="Excluir Teste" onclick="deleteEntity('tests', ${t.id})">✕</button>
+          </div>
+        ` : ""}
       </div>
 
       <div class="test-card-body">
         ${t.action_description ? `<div class="test-action-desc">${esc(t.action_description)}</div>` : ""}
 
-        ${isSpecialMechanic && t.mechanic_rules ? `
+        ${!playerView && isSpecialMechanic && t.mechanic_rules ? `
           <div class="mechanic-book-box">
             <span class="mechanic-book-title">Regra: ${esc(t.mechanic_name)}</span>
             <div style="white-space:pre-wrap; line-height:1.5;">${esc(t.mechanic_rules)}</div>
           </div>
         ` : ""}
 
-        ${(t.success_outcome || t.failure_outcome) ? `
+        ${!playerView && (t.success_outcome || t.failure_outcome) ? `
           <div class="test-outcomes-grid">
             <div class="outcome-box success">
               <span class="outcome-label">✓ Sucesso</span>
@@ -260,11 +270,11 @@ function renderPoiTestCard(t) {
         <select id="rollTestSkill_${t.id}" title="Dado de ${esc(t.skill)}">
           ${DIE_LEVELS.map(d => `<option value="${d.value}" ${d.value === 4 ? "selected" : ""}>Perícia d${d.value}</option>`).join("")}
         </select>
-        <button class="primary icon-btn" onclick="rollEmbeddedTest(${t.id})">Rolar (DT ${t.dt})</button>
+        <button class="primary icon-btn" onclick="rollEmbeddedTest(${t.id})">${playerView ? "Rolar Teste" : `Rolar (DT ${t.dt})`}</button>
 
         ${inlineRoll ? `
-          <span class="badge ${inlineRoll.dtStatus.startsWith("PASSOU") ? "success" : "danger"} mono">
-            ${inlineRoll.total} [${inlineRoll.rolls.map(r => r.val).join(" + ")}] • ${inlineRoll.dtStatus}
+          <span class="badge ${!playerView && inlineRoll.dtStatus ? (inlineRoll.dtStatus.startsWith("PASSOU") ? "success" : "danger") : "info"} mono">
+            ${inlineRoll.total} [${inlineRoll.rolls.map(r => r.val).join(" + ")}]${!playerView && inlineRoll.dtStatus ? ` • ${inlineRoll.dtStatus}` : ""}
           </span>
         ` : ""}
       </div>
@@ -273,16 +283,18 @@ function renderPoiTestCard(t) {
     <div class="test-items-block">
       <div class="test-items-header">
         <strong>Itens e pistas deste teste (${testItems.length})</strong>
-        <div class="test-items-actions">
-          ${availableItems.length ? `
-            <button class="icon-btn" onclick="toggleLinkItemToTest(${t.id})">
-              ${isLinkingItem ? "Fechar" : "Vincular existente"}
+        ${!playerView ? `
+          <div class="test-items-actions">
+            ${availableItems.length ? `
+              <button class="icon-btn" onclick="toggleLinkItemToTest(${t.id})">
+                ${isLinkingItem ? "Fechar" : "Vincular existente"}
+              </button>
+            ` : ""}
+            <button class="icon-btn primary" onclick="toggleAddItemFromTest(${t.id})">
+              ${isAddingItem ? "Cancelar" : "+ Novo item/pista"}
             </button>
-          ` : ""}
-          <button class="icon-btn primary" onclick="toggleAddItemFromTest(${t.id})">
-            ${isAddingItem ? "Cancelar" : "+ Novo item/pista"}
-          </button>
-        </div>
+          </div>
+        ` : ""}
       </div>
       ${isAddingItem ? renderPoiItemFormHtml(t.poi_id, null, t.id) : ""}
       ${isLinkingItem ? `
@@ -576,9 +588,10 @@ function getItemTestIds(itemId) {
 }
 
 function renderPoiItemCard(i, testId = null) {
+  const playerView = isPlayerView();
   const itemTestIds = getItemTestIds(i.id);
   const isPrimaryAssociation = testId === null || itemTestIds[0] === testId;
-  if (state.editingItemId === i.id) {
+  if (!playerView && state.editingItemId === i.id) {
     if (!isPrimaryAssociation) return "";
     return renderPoiItemFormHtml(i.poi_id, i);
   }
@@ -599,15 +612,17 @@ function renderPoiItemCard(i, testId = null) {
         </div>
       </div>
 
-      <div style="display:flex; gap:5px; flex-shrink:0;">
-        <button class="icon-btn ${i.collected ? "" : "primary"}" onclick="toggleItem(${i.id}, ${i.collected ? 0 : 1})">
-          ${i.collected ? "Devolver" : "Coletar"}
-        </button>
-        ${isPrimaryAssociation ? `
-          <button class="icon-btn" onclick="toggleEditItem(${i.id})">Editar</button>
-          <button class="icon-btn danger" onclick="deleteEntity('items', ${i.id})">✕</button>
-        ` : ""}
-      </div>
+      ${!playerView ? `
+        <div style="display:flex; gap:5px; flex-shrink:0;">
+          <button class="icon-btn ${i.collected ? "" : "primary"}" onclick="toggleItem(${i.id}, ${i.collected ? 0 : 1})">
+            ${i.collected ? "Devolver" : "Coletar"}
+          </button>
+          ${isPrimaryAssociation ? `
+            <button class="icon-btn" onclick="toggleEditItem(${i.id})">Editar</button>
+            <button class="icon-btn danger" onclick="deleteEntity('items', ${i.id})">✕</button>
+          ` : ""}
+        </div>
+      ` : ""}
     </div>
   `;
 }

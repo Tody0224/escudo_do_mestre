@@ -1,0 +1,31 @@
+{
+  "name": "escudo-do-mestre",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Aplicação para organizar campanhas de RPG de mesa, cenas, etapas, pontos de interesse, fichas e tabuleiro.",
+  "main": "server.ts",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "start": "tsx server.ts",
+    "build": "esbuild src/client/auth.ts --bundle --format=iife --global-name=EscudoAuth --outfile=web/js/auth.js && tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "db:push": "drizzle-kit push --config=src/db/drizzle.config.ts",
+    "test": "node --test tests/test_board_overview.cjs tests/test_board_presentation.cjs && tsx --test tests/test_backend.ts"
+  },
+  "dependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "dotenv": "^18.0.10",
+    "drizzle-kit": "^0.31.11",
+    "drizzle-orm": "^0.45.4",
+    "esbuild": "^0.28.2",
+    "express": "^5.3.0",
+    "firebase": "^13.5.0",
+    "firebase-admin": "^14.6.0",
+    "pg": "^8.23.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  }
+}

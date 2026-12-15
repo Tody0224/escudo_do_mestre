@@ -3,6 +3,7 @@
 // =========================================================================
 function renderSheetsWorkspace() {
   const main = $("mainWorkspace");
+  const playerView = isPlayerView();
 
   if (!state.activeCampaignId) {
     _lastRenderContext = {
@@ -13,7 +14,16 @@ function renderSheetsWorkspace() {
       sectionFilter: null,
       sheetFilter: null
     };
-    main.innerHTML = `
+    main.innerHTML = playerView ? `
+      <div class="empty-state">
+        <h2>NENHUMA CAMPANHA VINCULADA</h2>
+        <p>Peça o código de convite ao seu Mestre para entrar na campanha e acessar a ficha do seu agente.</p>
+        <div class="player-join-inline-box">
+          <input id="sheetsEmptyJoinCode" class="mono" placeholder="Código de convite" aria-label="Código de convite" maxlength="16" />
+          <button type="button" class="primary" onclick="joinCampaignByCode('sheetsEmptyJoinCode')">Entrar</button>
+        </div>
+      </div>
+    ` : `
       <div class="empty-state">
         <h2>NENHUMA CAMPANHA ATIVA</h2>
         <p>Crie ou selecione uma campanha na barra lateral para criar e gerenciar as fichas de agentes.</p>
@@ -55,7 +65,7 @@ function renderSheetsWorkspace() {
     <div class="fichas-view">
       <div class="fichas-toolbar">
         <div class="fichas-toolbar-group">
-          <button class="primary" onclick="createGenericSheet()">+ Nova Ficha Genérica</button>
+          ${!playerView ? `<button class="primary" onclick="createGenericSheet()">+ Nova Ficha Genérica</button>` : ""}
 
           <div class="control-group">
             <label for="sheetFilterSelect">Exibir:</label>
@@ -63,7 +73,7 @@ function renderSheetsWorkspace() {
               <option value="all" ${state.selectedSheetFilter === "all" ? "selected" : ""}>Todas as Fichas (${campAgents.length})</option>
               ${campAgents.map((a) => `
                 <option value="${a.id}" ${String(state.selectedSheetFilter) === String(a.id) ? "selected" : ""}>
-                  ${esc(a.name)}
+                  ${esc(a.name)}${a.is_mine ? " (Sua Ficha)" : ""}
                 </option>
               `).join("")}
             </select>
@@ -84,8 +94,10 @@ function renderSheetsWorkspace() {
         ${campAgents.length === 0 ? `
           <div class="empty-state" style="color:#cbd5e1; min-height: 420px;">
             <h2 style="color:#ffffff;">NENHUMA FICHA CRIADA NESTA CAMPANHA</h2>
-            <p>Clique no botão abaixo para gerar uma ficha genérica com todos os atributos e perícias em <strong>d4</strong> e preencha diretamente na página.</p>
-            <button class="primary" style="padding:10px 18px; font-size:13.5px;" onclick="createGenericSheet()">+ Criar Primeira Ficha Genérica</button>
+            ${playerView
+              ? `<p>O Mestre ainda não criou fichas de agentes para esta campanha.</p>`
+              : `<p>Clique no botão abaixo para gerar uma ficha genérica com todos os atributos e perícias em <strong>d4</strong> e preencha diretamente na página.</p>
+                 <button class="primary" style="padding:10px 18px; font-size:13.5px;" onclick="createGenericSheet()">+ Criar Primeira Ficha Genérica</button>`}
           </div>
         ` : visibleAgents.map((agent, idx) => renderSingleAgentSheet(agent, idx)).join("")}
       </div>
@@ -100,85 +112,107 @@ function renderSingleAgentSheet(agent, idx) {
   const accent = agent.accent_color || "#db2777";
   const soft = agent.soft_color || "#fdf2f8";
   const hasImage = Boolean(agent.portrait_data);
+  const playerView = isPlayerView();
+  const canEdit = !playerView || Boolean(agent.is_mine);
+  const editableAttr = canEdit ? `contenteditable="true"` : "";
 
   return `
     <div class="sheet-wrapper" data-agent-id="${agent.id}">
       <div class="sheet-page-controls">
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
           <strong class="mono">FICHA #${idx + 1}</strong>
-          <div class="color-swatches" title="Cor da ficha">
-            ${SHEET_COLOR_PRESETS.map((c) => `
-              <button
-                type="button"
-                class="swatch-btn ${c.accent.toLowerCase() === accent.toLowerCase() ? "active" : ""}"
-                style="background:${c.accent};"
-                title="${c.name}"
-                onclick="updateAgentColor(${agent.id}, '${c.accent}', '${c.soft}')"
-              ></button>
-            `).join("")}
-          </div>
+          ${playerView
+            ? `<span class="badge ${agent.is_mine ? "success" : "mono"}">${agent.is_mine ? "Sua Ficha" : "Somente leitura"}</span>`
+            : ""}
+          ${canEdit ? `
+            <div class="color-swatches" title="Cor da ficha">
+              ${SHEET_COLOR_PRESETS.map((c) => `
+                <button
+                  type="button"
+                  class="swatch-btn ${c.accent.toLowerCase() === accent.toLowerCase() ? "active" : ""}"
+                  style="background:${c.accent};"
+                  title="${c.name}"
+                  onclick="updateAgentColor(${agent.id}, '${c.accent}', '${c.soft}')"
+                ></button>
+              `).join("")}
+            </div>
+          ` : ""}
         </div>
 
-        <div style="display:flex; align-items:center; gap:6px;">
-          <button class="icon-btn" onclick="addAgentAbility(${agent.id})">+ Habilidade</button>
-          <button class="icon-btn" onclick="addAgentBlankLine(${agent.id})">+ Linha Item</button>
-          <button class="icon-btn" onclick="duplicateAgentSheet(${agent.id})">Duplicar</button>
-          <button class="icon-btn danger" onclick="deleteAgentSheet(${agent.id})">Excluir Ficha</button>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          ${!playerView ? `
+            <div class="sheet-player-assign-bar">
+              <label for="agentPlayerEmail_${agent.id}" style="margin:0; font-size:11px;">Jogador:</label>
+              <input
+                id="agentPlayerEmail_${agent.id}"
+                type="email"
+                value="${esc(agent.player_email || "")}"
+                placeholder="email@jogador.com"
+                title="E-mail da conta Google do jogador autorizado a editar esta ficha"
+                onchange="saveAgentPlayerEmail(${agent.id}, this.value)"
+              />
+            </div>
+          ` : ""}
+          ${canEdit ? `
+            <button class="icon-btn" onclick="addAgentAbility(${agent.id})">+ Habilidade</button>
+            <button class="icon-btn" onclick="addAgentBlankLine(${agent.id})">+ Linha Item</button>
+          ` : ""}
+          ${!playerView ? `
+            <button class="icon-btn" onclick="duplicateAgentSheet(${agent.id})">Duplicar</button>
+            <button class="icon-btn danger" onclick="deleteAgentSheet(${agent.id})">Excluir Ficha</button>
+          ` : ""}
         </div>
       </div>
 
       <section class="page front" style="--accent:${esc(accent)};--soft:${esc(soft)}">
         <div class="page-head">
           <div>
-            <div class="eyebrow" contenteditable="true" onblur="saveSheetField(${agent.id}, 'eyebrow', this.innerText)">${esc(d.eyebrow)}</div>
-            <h1 contenteditable="true" onblur="saveSheetName(${agent.id}, this.innerText)">${esc(agent.name)}</h1>
-            <div class="meta" contenteditable="true" onblur="saveSheetHtmlField(${agent.id}, 'meta', this.innerHTML)">${d.meta}</div>
+            <div class="eyebrow" ${editableAttr} ${canEdit ? `onblur="saveSheetField(${agent.id}, 'eyebrow', this.innerText)"` : ""}>${esc(d.eyebrow)}</div>
+            <h1 ${editableAttr} ${canEdit ? `onblur="saveSheetName(${agent.id}, this.innerText)"` : ""}>${esc(agent.name)}</h1>
+            <div class="meta" ${editableAttr} ${canEdit ? `onblur="saveSheetHtmlField(${agent.id}, 'meta', this.innerHTML)"` : ""}>${d.meta}</div>
           </div>
-          <div class="side-mark" contenteditable="true" onblur="saveSheetHtmlField(${agent.id}, 'sideMark', this.innerHTML)">${d.sideMark}</div>
+          <div class="side-mark" ${editableAttr} ${canEdit ? `onblur="saveSheetHtmlField(${agent.id}, 'sideMark', this.innerHTML)"` : ""}>${d.sideMark}</div>
         </div>
 
         <div class="top-grid">
           <div
             class="portrait-slot ${hasImage ? "has-image" : ""}"
-            onclick="triggerSheetUpload(${agent.id})"
-            ondragover="event.preventDefault()"
-            ondrop="handleSheetDrop(event, ${agent.id})"
-            title="Clique ou arraste uma imagem para inserir a foto"
+            ${canEdit ? `onclick="triggerSheetUpload(${agent.id})" ondragover="event.preventDefault()" ondrop="handleSheetDrop(event, ${agent.id})" title="Clique ou arraste uma imagem para inserir a foto"` : ""}
           >
-            <input id="portraitInput_${agent.id}" type="file" accept="image/*" onchange="loadSheetPortrait(event, ${agent.id})" hidden>
+            ${canEdit ? `<input id="portraitInput_${agent.id}" type="file" accept="image/*" onchange="loadSheetPortrait(event, ${agent.id})" hidden>` : ""}
             <img src="${esc(agent.portrait_data || "")}" alt="Retrato de ${esc(agent.name)}">
             <div class="portrait-placeholder">
               <span>+ FOTO</span>
-              <small>Clique para<br>inserir</small>
+              <small>${canEdit ? "Clique para<br>inserir" : "Sem retrato"}</small>
             </div>
-            <button type="button" class="remove-img" onclick="removeSheetPortrait(event, ${agent.id})" title="Remover imagem">×</button>
+            ${canEdit ? `<button type="button" class="remove-img" onclick="removeSheetPortrait(event, ${agent.id})" title="Remover imagem">×</button>` : ""}
           </div>
 
           <div class="vitals">
             <div class="vital">
               <label>PV · ATUAL</label>
-              <div class="blank" contenteditable="true" onblur="saveSheetField(${agent.id}, 'pvAtual', this.innerText)">${esc(d.pvAtual)}</div>
+              <div class="blank" ${editableAttr} ${canEdit ? `onblur="saveSheetField(${agent.id}, 'pvAtual', this.innerText)"` : ""}>${esc(d.pvAtual)}</div>
               <label>MÁX.</label>
-              <b class="max" contenteditable="true" onblur="saveSheetField(${agent.id}, 'pvMax', this.innerText)">${esc(d.pvMax)}</b>
+              <b class="max" ${editableAttr} ${canEdit ? `onblur="saveSheetField(${agent.id}, 'pvMax', this.innerText)"` : ""}>${esc(d.pvMax)}</b>
             </div>
             <div class="vital">
               <label>PD · ATUAL</label>
-              <div class="blank" contenteditable="true" onblur="saveSheetField(${agent.id}, 'pdAtual', this.innerText)">${esc(d.pdAtual)}</div>
+              <div class="blank" ${editableAttr} ${canEdit ? `onblur="saveSheetField(${agent.id}, 'pdAtual', this.innerText)"` : ""}>${esc(d.pdAtual)}</div>
               <label>MÁX.</label>
-              <b class="max" contenteditable="true" onblur="saveSheetField(${agent.id}, 'pdMax', this.innerText)">${esc(d.pdMax)}</b>
+              <b class="max" ${editableAttr} ${canEdit ? `onblur="saveSheetField(${agent.id}, 'pdMax', this.innerText)"` : ""}>${esc(d.pdMax)}</b>
             </div>
             <div class="attributes">
-              <div class="attr"><b>Físico</b><strong contenteditable="true" onblur="saveSheetField(${agent.id}, 'attrFisico', this.innerText)">${esc(d.attrFisico)}</strong></div>
-              <div class="attr"><b>Mente</b><strong contenteditable="true" onblur="saveSheetField(${agent.id}, 'attrMente', this.innerText)">${esc(d.attrMente)}</strong></div>
-              <div class="attr"><b>Emoção</b><strong contenteditable="true" onblur="saveSheetField(${agent.id}, 'attrEmocao', this.innerText)">${esc(d.attrEmocao)}</strong></div>
+              <div class="attr"><b>Físico</b><strong ${editableAttr} ${canEdit ? `onblur="saveSheetField(${agent.id}, 'attrFisico', this.innerText)"` : ""}>${esc(d.attrFisico)}</strong></div>
+              <div class="attr"><b>Mente</b><strong ${editableAttr} ${canEdit ? `onblur="saveSheetField(${agent.id}, 'attrMente', this.innerText)"` : ""}>${esc(d.attrMente)}</strong></div>
+              <div class="attr"><b>Emoção</b><strong ${editableAttr} ${canEdit ? `onblur="saveSheetField(${agent.id}, 'attrEmocao', this.innerText)"` : ""}>${esc(d.attrEmocao)}</strong></div>
             </div>
           </div>
 
           <div class="profile-box">
             <div class="section-title">DADOS DO AGENTE</div>
-            <div class="fieldrow"><span>Perfil</span><b contenteditable="true" onblur="saveSheetField(${agent.id}, 'perfil', this.innerText)">${esc(d.perfil)}</b></div>
-            <div class="fieldrow"><span>Ocupação</span><b contenteditable="true" onblur="saveSheetField(${agent.id}, 'ocupacao', this.innerText)">${esc(d.ocupacao)}</b></div>
-            <div class="fieldrow"><span>Nível / NEX</span><b contenteditable="true" onblur="saveSheetField(${agent.id}, 'nivelNex', this.innerText)">${esc(d.nivelNex)}</b></div>
+            <div class="fieldrow"><span>Perfil</span><b ${editableAttr} ${canEdit ? `onblur="saveSheetField(${agent.id}, 'perfil', this.innerText)"` : ""}>${esc(d.perfil)}</b></div>
+            <div class="fieldrow"><span>Ocupação</span><b ${editableAttr} ${canEdit ? `onblur="saveSheetField(${agent.id}, 'ocupacao', this.innerText)"` : ""}>${esc(d.ocupacao)}</b></div>
+            <div class="fieldrow"><span>Nível / NEX</span><b ${editableAttr} ${canEdit ? `onblur="saveSheetField(${agent.id}, 'nivelNex', this.innerText)"` : ""}>${esc(d.nivelNex)}</b></div>
           </div>
         </div>
 
@@ -190,30 +224,30 @@ function renderSingleAgentSheet(agent, idx) {
                 ${SHEET_SKILLS_LIST.map((skillName) => `
                   <div class="skill">
                     <span>${esc(skillName)}</span>
-                    <b contenteditable="true" onblur="saveSheetSkill(${agent.id}, '${skillName}', this.innerText)">${esc(d.skills[skillName] || "d4")}</b>
+                    <b ${editableAttr} ${canEdit ? `onblur="saveSheetSkill(${agent.id}, '${skillName}', this.innerText)"` : ""}>${esc(d.skills[skillName] || "d4")}</b>
                   </div>
                 `).join("")}
               </div>
               <div class="apt">
                 <span>APTIDÃO ESPECIALIZADA</span>
-                <b contenteditable="true" onblur="saveSheetField(${agent.id}, 'aptidao', this.innerText)">${esc(d.aptidao)}</b>
+                <b ${editableAttr} ${canEdit ? `onblur="saveSheetField(${agent.id}, 'aptidao', this.innerText)"` : ""}>${esc(d.aptidao)}</b>
               </div>
             </div>
 
             <div class="personality-box">
               <div class="section-title">PERSONALIDADE / CONCEITO</div>
-              <p contenteditable="true" onblur="saveSheetField(${agent.id}, 'personalidade', this.innerText)">${esc(d.personalidade)}</p>
+              <p ${editableAttr} ${canEdit ? `onblur="saveSheetField(${agent.id}, 'personalidade', this.innerText)"` : ""}>${esc(d.personalidade)}</p>
             </div>
 
             <div class="dejavu-box">
               <div>
-                <div class="section-title" contenteditable="true" onblur="saveSheetField(${agent.id}, 'dejavuTitle', this.innerText)">${esc(d.dejavuTitle || "MECÂNICA")}</div>
-                <p contenteditable="true" onblur="saveSheetHtmlField(${agent.id}, 'dejavuDesc', this.innerHTML)">${d.dejavuDesc}</p>
+                <div class="section-title" ${editableAttr} ${canEdit ? `onblur="saveSheetField(${agent.id}, 'dejavuTitle', this.innerText)"` : ""}>${esc(d.dejavuTitle || "MECÂNICA")}</div>
+                <p ${editableAttr} ${canEdit ? `onblur="saveSheetHtmlField(${agent.id}, 'dejavuDesc', this.innerHTML)"` : ""}>${d.dejavuDesc}</p>
               </div>
               <div class="points">
                 <span>PONTOS RESTANTES</span>
                 ${d.dejavuPoints.map((pt, pIdx) => `
-                  <b onclick="toggleSheetDejaVuPoint(${agent.id}, ${pIdx})" title="Clique para marcar/desmarcar">${esc(pt)}</b>
+                  <b ${canEdit ? `onclick="toggleSheetDejaVuPoint(${agent.id}, ${pIdx})" title="Clique para marcar/desmarcar"` : ""}>${esc(pt)}</b>
                 `).join("")}
               </div>
             </div>
@@ -223,17 +257,17 @@ function renderSingleAgentSheet(agent, idx) {
             <div class="abilities-box ${d.abilities.length >= 6 ? "compact-abilities" : ""}">
               <div class="section-title" style="display:flex; justify-content:space-between; align-items:center;">
                 <span>HABILIDADES ESPECIAIS (${d.abilities.length})</span>
-                <button type="button" class="sheet-mini-btn" onclick="addAgentAbility(${agent.id})" title="Adicionar Habilidade">+ Habilidade</button>
+                ${canEdit ? `<button type="button" class="sheet-mini-btn" onclick="addAgentAbility(${agent.id})" title="Adicionar Habilidade">+ Habilidade</button>` : ""}
               </div>
               ${d.abilities.length === 0 ? `
-                <div class="ability-empty">Nenhuma habilidade adicionada. Clique em <b>+ Habilidade</b> para inserir.</div>
+                <div class="ability-empty">Nenhuma habilidade adicionada.</div>
               ` : d.abilities.map((ab, aIdx) => `
                 <div class="ability">
                   <div class="ability-head-row">
-                    <b contenteditable="true" onblur="saveSheetAbility(${agent.id}, ${aIdx}, 'title', this.innerText)">${esc(ab.title)}</b>
-                    <button type="button" class="sheet-del-mini" onclick="removeAgentAbility(${agent.id}, ${aIdx})" title="Remover habilidade">×</button>
+                    <b ${editableAttr} ${canEdit ? `onblur="saveSheetAbility(${agent.id}, ${aIdx}, 'title', this.innerText)"` : ""}>${esc(ab.title)}</b>
+                    ${canEdit ? `<button type="button" class="sheet-del-mini" onclick="removeAgentAbility(${agent.id}, ${aIdx})" title="Remover habilidade">×</button>` : ""}
                   </div>
-                  <span contenteditable="true" onblur="saveSheetAbility(${agent.id}, ${aIdx}, 'desc', this.innerText)">${esc(ab.desc)}</span>
+                  <span ${editableAttr} ${canEdit ? `onblur="saveSheetAbility(${agent.id}, ${aIdx}, 'desc', this.innerText)"` : ""}>${esc(ab.desc)}</span>
                 </div>
               `).join("")}
             </div>
@@ -242,7 +276,7 @@ function renderSingleAgentSheet(agent, idx) {
               <div class="section-title">INVENTÁRIO &amp; EQUIPAMENTO</div>
               <div class="write-lines">
                 ${d.inventoryLines.map((line, lIdx) => `
-                  <div class="write-line" contenteditable="true" onblur="saveSheetInvLine(${agent.id}, ${lIdx}, this.innerText)">${esc(line)}</div>
+                  <div class="write-line" ${editableAttr} ${canEdit ? `onblur="saveSheetInvLine(${agent.id}, ${lIdx}, this.innerText)"` : ""}>${esc(line)}</div>
                 `).join("")}
               </div>
             </div>
