@@ -20,6 +20,15 @@ function renderPoiBlock(p) {
   const poiType = p.poi_type || "Objeto";
   const isLocal = poiType === "Local";
 
+  let activeTab = state.activePoiTab[p.id];
+  if (activeTab !== "items" && !poiTests.some(t => t.id === Number(activeTab))) {
+    activeTab = poiTests.length ? poiTests[0].id : (poiItems.length ? "items" : null);
+    state.activePoiTab[p.id] = activeTab;
+  }
+
+  const activeTest = poiTests.find(t => t.id === Number(activeTab));
+  const showItemsTab = activeTab === "items";
+
   return `
     <div class="poi-card ${isLocal ? "poi-local" : "poi-objeto"} ${p.discovered ? "discovered" : ""}" id="scene-poi-${p.id}">
       ${isEditingPoi ? `<div class="poi-card-body">${renderPoiFormHtml(p.step_id, p)}</div>` : `
@@ -45,45 +54,70 @@ function renderPoiBlock(p) {
         <div class="poi-card-body">
           ${p.info ? `<p class="poi-description">${esc(p.info)}</p>` : ""}
 
-          <div class="poi-children-stack">
-            <div class="poi-zone-block">
-              <div class="poi-child-header">
-                <span class="poi-child-title">Testes de Ação neste ${esc(poiType)} (${poiTests.length})</span>
-                ${!playerView ? `
-                  <button class="icon-btn primary" onclick="toggleAddTestInPoi(${p.id})">
-                    ${isAddingTest ? "Cancelar" : "+ Adicionar Teste"}
-                  </button>
-                ` : ""}
-              </div>
+          <div class="poi-sub-tabs-bar" role="tablist" aria-label="Testes e achados do ponto">
+            ${poiTests.map((t, idx) => `
+              <button
+                class="poi-sub-tab-btn ${activeTab === t.id ? "active" : ""}"
+                role="tab"
+                aria-selected="${activeTab === t.id}"
+                onclick="state.activePoiTab[${p.id}] = ${t.id}; cancelAllInlineForms(true); renderWorkspace();"
+                title="${esc(t.situation)}"
+              >
+                <span class="mono step-tab-idx">#${idx + 1}</span>
+                <span class="poi-tab-label">${esc(t.situation)}</span>
+              </button>
+            `).join("")}
 
-              ${isAddingTest ? renderPoiTestFormHtml(p.id, p.step_id, null) : ""}
+            <button
+              class="poi-sub-tab-btn ${showItemsTab ? "active" : ""}"
+              role="tab"
+              aria-selected="${showItemsTab}"
+              onclick="state.activePoiTab[${p.id}] = 'items'; cancelAllInlineForms(true); renderWorkspace();"
+              title="Achados diretos sem teste"
+            >
+              <span>Achados (${poiItems.length})</span>
+            </button>
 
-              ${poiTests.length === 0 && !isAddingTest ? `
-                <div style="font-size:13.5px; color:var(--text-muted);">Nenhum teste cadastrado neste ${esc(poiType.toLowerCase())}.</div>
-              ` : ""}
-
-              ${poiTests.map(t => renderPoiTestCard(t)).join("")}
-            </div>
-
-            <div class="poi-zone-block">
-              <div class="poi-child-header">
-                <span class="poi-child-title">Achados diretos sem teste neste ${esc(poiType)} (${poiItems.length})</span>
-                ${!playerView ? `
-                  <button class="icon-btn" onclick="toggleAddItemInPoi(${p.id})">
-                    ${isAddingItem ? "Cancelar" : "+ Achado direto"}
-                  </button>
-                ` : ""}
-              </div>
-
-              ${isAddingItem ? renderPoiItemFormHtml(p.id, null) : ""}
-
-              ${poiItems.length === 0 && !isAddingItem ? `
-                <div style="font-size:13.5px; color:var(--text-muted);">${playerView ? "Nenhum achado direto revelado." : "Nenhum achado direto. Para associar itens a testes, use a seção de itens no cartão do teste."}</div>
-              ` : ""}
-
-              ${poiItems.map(i => renderPoiItemCard(i)).join("")}
-            </div>
+            ${!playerView ? `
+              <button
+                class="poi-sub-tab-add-btn ${isAddingTest ? "active" : ""}"
+                onclick="toggleAddTestInPoi(${p.id})"
+                title="Adicionar novo teste"
+              >
+                ${isAddingTest ? "× Teste" : "+ Teste"}
+              </button>
+              <button
+                class="poi-sub-tab-add-btn ${isAddingItem ? "active" : ""}"
+                onclick="toggleAddItemInPoi(${p.id})"
+                title="Adicionar achado direto"
+              >
+                ${isAddingItem ? "× Achado" : "+ Achado"}
+              </button>
+            ` : ""}
           </div>
+
+          ${isAddingTest ? renderPoiTestFormHtml(p.id, p.step_id, null) : ""}
+          ${isAddingItem ? renderPoiItemFormHtml(p.id, null) : ""}
+
+          ${poiTests.length === 0 && poiItems.length === 0 && !isAddingTest && !isAddingItem ? `
+            <div style="font-size:13px; color:var(--text-muted); padding:8px 0;">
+              Nenhum teste ou achado direto cadastrado neste ${esc(poiType.toLowerCase())}.
+            </div>
+          ` : ""}
+
+          ${activeTest && !isAddingTest && !isAddingItem ? `
+            <div class="poi-sub-panel" role="tabpanel">
+              ${renderPoiTestCard(activeTest)}
+            </div>
+          ` : ""}
+
+          ${showItemsTab && !isAddingTest && !isAddingItem ? `
+            <div class="poi-sub-panel" role="tabpanel">
+              ${poiItems.length === 0 ? `
+                <div style="font-size:13px; color:var(--text-muted); padding:6px 0;">Nenhum achado direto sem teste.</div>
+              ` : poiItems.map(i => renderPoiItemCard(i)).join("")}
+            </div>
+          ` : ""}
         </div>
       `}
     </div>

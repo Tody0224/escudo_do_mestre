@@ -97,13 +97,6 @@ function updateTopNavButtons() {
   }
   $("navSheetsBtn").classList.toggle("primary", state.viewMode === "sheets");
 
-  const viewToggle = $("viewAsPlayerToggleBtn");
-  if (viewToggle) {
-    const canPreviewPlayer = isActiveCampaignOwner();
-    viewToggle.classList.toggle("hidden", !canPreviewPlayer);
-    viewToggle.classList.toggle("primary", state.viewAsPlayer);
-    viewToggle.textContent = state.viewAsPlayer ? "Voltar p/ Mestre" : "Visão Jogador";
-  }
 }
 
 function updateTopBreadcrumb() {

@@ -1123,12 +1123,6 @@ async function logoutPortal() {
   showAuthGate(true, "");
 }
 
-async function toggleViewAsPlayer() {
-  if (!state.authUser || !isActiveCampaignOwner()) return;
-  state.viewAsPlayer = !state.viewAsPlayer;
-  await loadAllData();
-}
-
 async function joinCampaignByCode(inputId = "joinCampaignCodeInput") {
   const input = $(inputId);
   const code = (input ? input.value : "").trim().toUpperCase();

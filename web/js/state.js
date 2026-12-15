@@ -22,11 +22,12 @@ let state = {
   authReady: false,
   authSelectedRole: "mestre",
   authMode: "login",
-  viewAsPlayer: false,
   activeCampaignId: null,
   activeSceneId: null,
   activeStepId: null,
   activePoiByStep: {},
+  activeTestByPoi: {},
+  activePoiTab: {}, // "tests" | "items" | testId
   expandedNarrationStepId: null,
   sceneSectionFilter: "etapas",
   activeSceneRailTab: "npcs",
@@ -213,7 +214,6 @@ function isActiveCampaignOwner() {
 }
 
 function isPlayerView() {
-  if (state.viewAsPlayer) return true;
   const camp = getActiveCampaign();
   if (camp && !camp.is_owner) return true;
   return false;
