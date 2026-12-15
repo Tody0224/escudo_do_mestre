@@ -15,16 +15,10 @@ Aplicação web em Node.js + TypeScript + Express + PostgreSQL (Drizzle ORM) com
 
 ## Configuração de ambiente (Render + Neon Console)
 
-No Neon Console, copie os dados discretos de conexão do seu banco PostgreSQL e configure as variáveis de ambiente no Render (ou em `.env` localmente):
+No Neon Console, copie a string de conexão PostgreSQL do seu projeto e configure a variável de ambiente no Render (ou em `.env` localmente):
 
-- `PORT`: `3000` (ou porta fornecida pelo Render)
-- `HOST`: `0.0.0.0`
-- `SQL_HOST`: host do seu projeto Neon (ex.: `ep-xxxxxx.us-east-2.aws.neon.tech`)
-- `SQL_PORT`: `5432`
-- `SQL_USER`: usuário do banco no Neon
-- `SQL_PASSWORD`: senha do usuário no Neon
-- `SQL_DB_NAME`: nome do banco (ex.: `neondb`)
-- `SQL_SSL`: `true` (obrigatório para conexões TLS no Neon)
+- `DATABASE_URL`: string completa do Neon (ex.: `postgresql://usuario:senha@ep-xxxxxx.us-east-2.aws.neon.tech/neondb?sslmode=require`)
+- `PORT`: `3000` *(opcional; o Render define automaticamente)*
 
 ## Publicação do schema e execução
 
@@ -53,8 +47,9 @@ No Neon Console, copie os dados discretos de conexão do seu banco PostgreSQL e 
    ```
 
 Para publicar no **Render** (Web Service):
-- **Build Command**: `npm install && npm run build`
+- **Build Command**: `npm install && npm run build && npm run db:push` *(ou `npm install && npm run build` após criar o schema pela primeira vez)*
 - **Start Command**: `npm start`
+- **Environment Variable**: `DATABASE_URL` com a string de conexão do Neon
 - **Authorized Domains no Firebase Console**: adicione o domínio `.onrender.com` do serviço no Firebase Authentication → Settings → Authorized domains para habilitar o login Google em produção.
 
 ## Testes
