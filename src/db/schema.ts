@@ -157,6 +157,7 @@ export const pois = pgTable('pois', {
   dt: integer('dt').notNull().default(7),
   info: text('info').notNull().default(''),
   discovered: integer('discovered').notNull().default(0),
+  isHidden: integer('is_hidden').notNull().default(0),
 });
 
 export const tests = pgTable('tests', {
@@ -267,6 +268,8 @@ export const boardTokens = pgTable(
     y: doublePrecision('y').notNull().default(50),
     imageData: text('image_data').notNull().default(''),
     locked: integer('locked').notNull().default(0),
+    isHidden: integer('is_hidden').notNull().default(0),
+    imagePosition: text('image_position').notNull().default('center'),
   },
   (table) => [
     uniqueIndex('idx_board_tokens_unique').on(table.sceneId, table.entityType, table.entityId),
@@ -286,6 +289,7 @@ export const boardMarkers = pgTable(
     y: doublePrecision('y').notNull().default(50),
     label: text('label').notNull().default(''),
     locked: integer('locked').notNull().default(0),
+    isHidden: integer('is_hidden').notNull().default(0),
   },
   (table) => [
     uniqueIndex('idx_board_markers_unique').on(table.sceneId, table.targetType, table.targetId),

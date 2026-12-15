@@ -660,3 +660,8 @@ function renderPoiItemCard(i, testId = null) {
     </div>
   `;
 }
+
+async function togglePoiHidden(poiId, hiddenVal) {
+  await api(`/api/pois/${poiId}`, "PUT", { is_hidden: hiddenVal });
+  await loadAllData();
+}

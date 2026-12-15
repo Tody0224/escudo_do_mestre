@@ -127,11 +127,16 @@ function renderWorkspace() {
             Combate
           </button>
         ` : ""}
+        ${showEtapas ? `
+          <button class="pill-btn scene-action-pill ${!state.sceneRailCollapsed ? "active" : ""}" onclick="state.sceneRailCollapsed = !state.sceneRailCollapsed; renderWorkspace();" title="${state.sceneRailCollapsed ? "Exibir painel lateral de NPCs e Pistas" : "Ocultar painel lateral"}">
+            ${state.sceneRailCollapsed ? "Painel Lateral ▾" : "Painel Lateral ▴"}
+          </button>
+        ` : ""}
       </div>
     </div>
 
     <div class="scene-scroll-body ${isCockpitMode ? "scene-cockpit-mode" : ""}">
-      <div class="scene-workspace-grid ${showNpcs ? "npc-management-only" : ""}">
+      <div class="scene-workspace-grid ${showNpcs || state.sceneRailCollapsed ? "npc-management-only" : ""}">
       ${showEtapas ? `
         <section class="scene-main-column">
           <div class="step-tabs-bar" role="tablist" aria-label="Etapas da cena">
@@ -193,7 +198,7 @@ function renderWorkspace() {
           ${activeStep ? renderStepBlock(activeStep, activeStepIdx, sceneSteps.length) : ""}
           ${unassignedHtml}
         </section>
-        ${renderSceneContextRailHtml(scene.id, sceneNpcs, activeStepNpcs, activeStep)}
+        ${!state.sceneRailCollapsed ? renderSceneContextRailHtml(scene.id, sceneNpcs, activeStepNpcs, activeStep) : ""}
       ` : ""}
 
       ${showNpcs ? `

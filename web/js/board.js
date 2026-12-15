@@ -669,7 +669,9 @@ function renderSceneBoard(scene) {
               <span id="boardZoomLabel">100%</span>
               <button type="button" onclick="zoomBoardMap(0.15)" aria-label="Aumentar zoom" title="Aumentar zoom">+</button>
               <button type="button" onclick="resetBoardMapZoom()" title="Ajustar mapa à tela">Ajustar</button>
+              <button type="button" class="${state.boardRulerActive ? "active" : ""}" onclick="toggleBoardRuler()" title="Ferramenta de régua">Régua</button>
             </div>
+            ${renderBoardPlayerDrawer(scene)}
             ${state.boardGameMode ? `
               <button type="button" class="board-game-exit" onclick="toggleBoardGameMode()">
                 Sair do modo jogo <span aria-hidden="true">×</span>
@@ -888,6 +890,7 @@ function renderBoardToken(token) {
   const selected = state.boardSelection?.type === "token" &&
     state.boardSelection.id === token.id;
   const locked = Number(token.locked) === 1;
+  const imagePos = token.image_position || "center";
   return `
     <button
       class="board-token ${selected ? "selected" : ""} ${locked ? "is-locked" : ""}"
@@ -900,7 +903,7 @@ function renderBoardToken(token) {
       title="${esc(entity.name)}${locked ? " · posição travada" : ""}"
     >
       ${image
-        ? `<img src="${esc(image)}" alt="" draggable="false" />`
+        ? `<img src="${esc(image)}" alt="" draggable="false" style="object-position: ${esc(imagePos)};" />`
         : `<span>${esc(initials)}</span>`}
       ${locked ? `<span class="board-lock-badge" aria-hidden="true">🔒</span>` : ""}
       <small>${esc(entity.name)}</small>
@@ -954,12 +957,23 @@ function renderBoardContextMenu() {
   const record = state[table].find((entry) => entry.id === context.id);
   if (!record) return "";
   const label = context.kind === "token" ? "token" : "marcador";
+  const isHidden = Number(record.is_hidden) === 1;
   return `
     <button class="board-context-dismiss" type="button" aria-label="Fechar menu" onclick="closeBoardContextMenu()"></button>
     <div class="board-context-menu" role="menu" style="left:${context.x}px;top:${context.y}px" onclick="event.stopPropagation()">
       <button type="button" role="menuitem" onclick="toggleBoardElementLock('${context.kind}', ${context.id})">
         ${Number(record.locked) === 1 ? "Destravar posição" : "Travar posição"}
       </button>
+      <button type="button" role="menuitem" onclick="toggleBoardElementHide('${context.kind}', ${context.id})">
+        ${isHidden ? "Exibir no mapa" : "Ocultar no mapa"}
+      </button>
+      ${context.kind === "token" ? `
+        <button type="button" role="menuitem" onclick="setTokenImagePosition(${context.id}, 'center')">Enquadrar: Centro</button>
+        <button type="button" role="menuitem" onclick="setTokenImagePosition(${context.id}, 'top')">Enquadrar: Topo</button>
+        <button type="button" role="menuitem" onclick="setTokenImagePosition(${context.id}, 'bottom')">Enquadrar: Base</button>
+        <button type="button" role="menuitem" onclick="setTokenImagePosition(${context.id}, 'left')">Enquadrar: Esquerda</button>
+        <button type="button" role="menuitem" onclick="setTokenImagePosition(${context.id}, 'right')">Enquadrar: Direita</button>
+      ` : ""}
       <button type="button" class="danger" role="menuitem" onclick="deleteBoardRecord('${table}', ${context.id})">
         Remover ${label}
       </button>
@@ -2166,3 +2180,79 @@ window.addEventListener("keydown", (event) => {
 window.addEventListener("contextmenu", (event) => {
   if (state.boardGameMode) event.preventDefault();
 });
+
+function renderBoardPlayerDrawer(scene) {
+  if (!boardIsPlayerView() && !state.boardGameMode) return "";
+  const myAgents = getCampaignAgents().filter((a) => a.is_mine);
+  const sceneTokens = state.board_tokens.filter((t) => t.scene_id === scene.id);
+  const placedAgentIds = new Set(sceneTokens.filter(t => t.entity_type === 'agent').map(t => t.entity_id));
+
+  return `
+    <div class="board-player-token-panel">
+      <div class="board-player-panel-header">
+        <strong>Mesa do Jogador · Meus Tokens</strong>
+        <button class="icon-btn" onclick="state.playerDrawerOpen = !state.playerDrawerOpen; renderBoardWorkspace();">
+          ${state.playerDrawerOpen ? "▾" : "▴"}
+        </button>
+      </div>
+      ${state.playerDrawerOpen ? `
+        <div class="board-player-panel-body">
+          ${myAgents.length === 0 ? `<p class="board-muted">Nenhum agente cadastrado para você nesta campanha.</p>` : myAgents.map(agent => {
+            const placed = placedAgentIds.has(agent.id);
+            return `
+              <div class="player-agent-row">
+                <span class="agent-name" style="color: ${esc(agent.accent_color)};">${esc(agent.name)}</span>
+                ${placed ? `<span class="badge success mono">No mapa</span>` : `<button class="primary icon-btn" onclick="placePlayerAgentToken(${scene.id}, ${agent.id})">+ Colocar no mapa</button>`}
+              </div>
+            `;
+          }).join("")}
+          <small class="board-muted" style="display:block; margin-top:6px;">Arraste seu token no mapa para reposicioná-lo.</small>
+        </div>
+      ` : ""}
+    </div>
+  `;
+}
+
+async function placePlayerAgentToken(sceneId, agentId) {
+  try {
+    await api("/api/board_tokens", "POST", {
+      scene_id: sceneId,
+      entity_type: "agent",
+      entity_id: agentId,
+      x: 50,
+      y: 50
+    });
+    await loadAllData();
+  } catch (error) {
+    alert(error.message || "Não foi possível colocar o token no mapa.");
+  }
+}
+
+async function setTokenImagePosition(tokenId, pos) {
+  try {
+    await api(`/api/board_tokens/${tokenId}`, "PUT", { image_position: pos });
+    const token = state.board_tokens.find(t => t.id === tokenId);
+    if (token) token.image_position = pos;
+    state.boardContextMenu = null;
+    renderBoardWorkspace();
+  } catch (error) {
+    alert(error.message || "Não foi possível atualizar o enquadramento.");
+  }
+}
+
+async function toggleBoardElementHide(kind, id) {
+  const table = kind === "token" ? "board_tokens" : "board_markers";
+  const record = state[table].find(entry => entry.id === id);
+  if (!record) return;
+  const isHidden = Number(record.is_hidden) === 1 ? 0 : 1;
+  await api(`/api/${table}/${id}`, "PUT", { is_hidden: isHidden });
+  record.is_hidden = isHidden;
+  state.boardContextMenu = null;
+  renderBoardWorkspace();
+}
+
+function toggleBoardRuler() {
+  state.boardRulerActive = !state.boardRulerActive;
+  renderBoardWorkspace();
+}
+

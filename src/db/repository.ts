@@ -70,7 +70,7 @@ const TABLE_COLUMNS: Record<string, Set<string>> = {
   ]),
   scene_links: new Set(['campaign_id', 'from_scene_id', 'to_scene_id', 'label']),
   scene_steps: new Set(['scene_id', 'position', 'title', 'narration', 'gm_notes', 'completed']),
-  pois: new Set(['scene_id', 'step_id', 'poi_type', 'title', 'skill', 'dt', 'info', 'discovered']),
+  pois: new Set(['scene_id', 'step_id', 'poi_type', 'title', 'skill', 'dt', 'info', 'discovered', 'is_hidden']),
   tests: new Set([
     'scene_id',
     'step_id',
@@ -115,8 +115,8 @@ const TABLE_COLUMNS: Record<string, Set<string>> = {
     'portrait_data',
     'data_json',
   ]),
-  board_tokens: new Set(['scene_id', 'entity_type', 'entity_id', 'x', 'y', 'image_data', 'locked']),
-  board_markers: new Set(['scene_id', 'target_type', 'target_id', 'x', 'y', 'label', 'locked']),
+  board_tokens: new Set(['scene_id', 'entity_type', 'entity_id', 'x', 'y', 'image_data', 'locked', 'is_hidden', 'image_position']),
+  board_markers: new Set(['scene_id', 'target_type', 'target_id', 'x', 'y', 'label', 'locked', 'is_hidden']),
 };
 
 function generateInviteCode(): string {
@@ -481,6 +481,8 @@ export async function fetchAllDataForUser(user: DbUser, viewAs?: PortalRole) {
       y: number;
       hasCustomImage: number;
       locked: number;
+      isHidden: number;
+      imagePosition: string;
     }> = [];
     let markerRows: Array<typeof boardMarkers.$inferSelect> = [];
 
@@ -503,6 +505,8 @@ export async function fetchAllDataForUser(user: DbUser, viewAs?: PortalRole) {
               y: boardTokens.y,
               hasCustomImage: sql<number>`CASE WHEN ${boardTokens.imageData} <> '' THEN 1 ELSE 0 END`,
               locked: boardTokens.locked,
+              isHidden: boardTokens.isHidden,
+              imagePosition: boardTokens.imagePosition,
             })
             .from(boardTokens)
             .where(inArray(boardTokens.sceneId, sceneIds))
@@ -525,7 +529,9 @@ export async function fetchAllDataForUser(user: DbUser, viewAs?: PortalRole) {
 
     const visiblePois = poiRows.filter((p) => {
       const campId = sceneToCampaign.get(p.sceneId)!;
-      return ownerCampaignIdSet.has(campId) || p.discovered === 1;
+      const isGm = ownerCampaignIdSet.has(campId);
+      if (!isGm && p.isHidden === 1) return false;
+      return isGm || p.discovered === 1;
     });
     const visiblePoiIdSet = new Set(visiblePois.map((p) => p.id));
 
@@ -544,9 +550,18 @@ export async function fetchAllDataForUser(user: DbUser, viewAs?: PortalRole) {
 
     const visibleMarkers = markerRows.filter((m) => {
       const campId = sceneToCampaign.get(m.sceneId)!;
-      if (ownerCampaignIdSet.has(campId)) return true;
+      const isGm = ownerCampaignIdSet.has(campId);
+      if (!isGm && m.isHidden === 1) return false;
+      if (isGm) return true;
       if (m.targetType === 'poi') return visiblePoiIdSet.has(m.targetId);
       if (m.targetType === 'item') return visibleItemIdSet.has(m.targetId);
+      return true;
+    });
+
+    const visibleTokens = tokenRows.filter((t) => {
+      const campId = sceneToCampaign.get(t.sceneId)!;
+      const isGm = ownerCampaignIdSet.has(campId);
+      if (!isGm && t.isHidden === 1) return false;
       return true;
     });
 
@@ -613,17 +628,22 @@ export async function fetchAllDataForUser(user: DbUser, viewAs?: PortalRole) {
           completed: st.completed,
         };
       }),
-      pois: visiblePois.map((p) => ({
-        id: p.id,
-        scene_id: p.sceneId,
-        step_id: p.stepId,
-        poi_type: p.poiType,
-        title: p.title,
-        skill: p.skill,
-        dt: p.dt,
-        info: p.info,
-        discovered: p.discovered,
-      })),
+      pois: visiblePois.map((p) => {
+        const campId = sceneToCampaign.get(p.sceneId)!;
+        const isGm = ownerCampaignIdSet.has(campId);
+        return {
+          id: p.id,
+          scene_id: p.sceneId,
+          step_id: p.stepId,
+          poi_type: p.poiType,
+          title: p.title,
+          skill: p.skill,
+          dt: p.dt,
+          info: p.info,
+          discovered: p.discovered,
+          is_hidden: isGm ? p.isHidden : 0,
+        };
+      }),
       tests: visibleTests.map((t) => {
         const campId = sceneToCampaign.get(t.sceneId)!;
         const isGm = ownerCampaignIdSet.has(campId);
@@ -700,26 +720,37 @@ export async function fetchAllDataForUser(user: DbUser, viewAs?: PortalRole) {
         portrait_data: a.portraitData,
         data_json: a.dataJson,
       })),
-      board_tokens: tokenRows.map((t) => ({
-        id: t.id,
-        scene_id: t.sceneId,
-        entity_type: t.entityType,
-        entity_id: t.entityId,
-        x: t.x,
-        y: t.y,
-        has_custom_image: Number(t.hasCustomImage) || 0,
-        locked: t.locked,
-      })),
-      board_markers: visibleMarkers.map((m) => ({
-        id: m.id,
-        scene_id: m.sceneId,
-        target_type: m.targetType,
-        target_id: m.targetId,
-        x: m.x,
-        y: m.y,
-        label: m.label,
-        locked: m.locked,
-      })),
+      board_tokens: visibleTokens.map((t) => {
+        const campId = sceneToCampaign.get(t.sceneId)!;
+        const isGm = ownerCampaignIdSet.has(campId);
+        return {
+          id: t.id,
+          scene_id: t.sceneId,
+          entity_type: t.entityType,
+          entity_id: t.entityId,
+          x: t.x,
+          y: t.y,
+          has_custom_image: Number(t.hasCustomImage) || 0,
+          locked: t.locked,
+          is_hidden: isGm ? t.isHidden : 0,
+          image_position: t.imagePosition || 'center',
+        };
+      }),
+      board_markers: visibleMarkers.map((m) => {
+        const campId = sceneToCampaign.get(m.sceneId)!;
+        const isGm = ownerCampaignIdSet.has(campId);
+        return {
+          id: m.id,
+          scene_id: m.sceneId,
+          target_type: m.targetType,
+          target_id: m.targetId,
+          x: m.x,
+          y: m.y,
+          label: m.label,
+          locked: m.locked,
+          is_hidden: isGm ? m.isHidden : 0,
+        };
+      }),
     };
   } catch (error) {
     wrapDbError('fetchAllDataForUser', error);

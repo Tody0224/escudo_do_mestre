@@ -30,6 +30,7 @@ let state = {
   activePoiTab: {}, // "tests" | "items" | testId
   expandedNarrationStepId: null,
   sceneSectionFilter: "etapas",
+  sceneRailCollapsed: true,
   activeSceneRailTab: "npcs",
   viewMode: "scene", // "scene" | "board" | "combat" | "rules" | "mechanics" | "sheets"
   boardMode: "overview",
@@ -48,6 +49,10 @@ let state = {
   boardDice: { attribute: 6, skill: 6, target: 0 },
   boardRoll: null,
   boardRolling: false,
+  boardRulerActive: false,
+  boardRulerStart: null,
+  boardRulerCurrent: null,
+  playerDrawerOpen: true,
   combatByCampaign: {},
   rulesSearchQuery: "",
   rulesCategoryFilter: "Todas",
