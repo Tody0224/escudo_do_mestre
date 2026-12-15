@@ -21,6 +21,7 @@ let state = {
   authUser: null,
   authReady: false,
   authSelectedRole: "mestre",
+  authMode: "login",
   viewAsPlayer: false,
   activeCampaignId: null,
   activeSceneId: null,

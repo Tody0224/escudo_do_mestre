@@ -993,6 +993,44 @@ function showAuthGate(visible, errorMessage = "") {
   }
 }
 
+function updateAuthSubmitLabel() {
+  const submitBtn = $("authSubmitBtn");
+  if (!submitBtn || submitBtn.disabled) return;
+  const isRegister = state.authMode === "register";
+  const roleLabel = state.authSelectedRole === "player" ? "Jogador" : "Mestre";
+  submitBtn.textContent = isRegister
+    ? `Criar conta como ${roleLabel}`
+    : `Entrar como ${roleLabel}`;
+}
+
+function setAuthMode(mode) {
+  const normalized = mode === "register" ? "register" : "login";
+  state.authMode = normalized;
+  const loginBtn = $("authModeLoginBtn");
+  const registerBtn = $("authModeRegisterBtn");
+  if (loginBtn) {
+    loginBtn.classList.toggle("active", normalized === "login");
+    loginBtn.setAttribute("aria-selected", String(normalized === "login"));
+  }
+  if (registerBtn) {
+    registerBtn.classList.toggle("active", normalized === "register");
+    registerBtn.setAttribute("aria-selected", String(normalized === "register"));
+  }
+  const displayField = $("authDisplayNameField");
+  if (displayField) {
+    displayField.classList.toggle("hidden", normalized !== "register");
+  }
+  const passwordInput = $("authPasswordInput");
+  if (passwordInput) {
+    passwordInput.setAttribute(
+      "autocomplete",
+      normalized === "register" ? "new-password" : "current-password"
+    );
+  }
+  showAuthGate(true, "");
+  updateAuthSubmitLabel();
+}
+
 function selectLoginRole(role) {
   const normalized = role === "player" ? "player" : "mestre";
   state.authSelectedRole = normalized;
@@ -1006,38 +1044,64 @@ function selectLoginRole(role) {
     playerBtn.classList.toggle("active", normalized === "player");
     playerBtn.setAttribute("aria-pressed", String(normalized === "player"));
   }
-  const loginBtn = $("googleLoginBtn");
-  if (loginBtn) {
-    loginBtn.textContent = normalized === "player"
-      ? "Continuar com Google como Jogador"
-      : "Continuar com Google como Mestre";
-  }
+  updateAuthSubmitLabel();
 }
 
-async function triggerGoogleLogin() {
-  const loginBtn = $("googleLoginBtn");
+async function submitAuthForm(event) {
+  if (event) event.preventDefault();
+  const submitBtn = $("authSubmitBtn");
+  const usernameInput = $("authUsernameInput");
+  const displayNameInput = $("authDisplayNameInput");
+  const passwordInput = $("authPasswordInput");
+  const username = String(usernameInput ? usernameInput.value : "").trim();
+  const displayName = String(displayNameInput ? displayNameInput.value : "").trim();
+  const password = String(passwordInput ? passwordInput.value : "");
+  const role = state.authSelectedRole === "player" ? "player" : "mestre";
+  const isRegister = state.authMode === "register";
+
+  if (!username) {
+    showAuthGate(true, "Informe seu nome de usuário.");
+    if (usernameInput) usernameInput.focus();
+    return;
+  }
+  if (!password) {
+    showAuthGate(true, "Informe sua senha.");
+    if (passwordInput) passwordInput.focus();
+    return;
+  }
+  if (isRegister && password.length < 6) {
+    showAuthGate(true, "A senha deve ter pelo menos 6 caracteres.");
+    if (passwordInput) passwordInput.focus();
+    return;
+  }
+
   showAuthGate(true, "");
-  if (loginBtn) {
-    loginBtn.disabled = true;
-    loginBtn.textContent = "Conectando com Google...";
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = isRegister ? "Criando conta..." : "Entrando...";
   }
   try {
-    await EscudoAuth.signInWithGoogle(state.authSelectedRole || "mestre");
-  } catch (error) {
-    const code = error?.code || "";
-    let message = "Não foi possível entrar com sua conta Google. Tente novamente.";
-    if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
-      message = "O login foi cancelado antes de concluir. Selecione seu perfil e tente novamente.";
-    } else if (code === "auth/popup-blocked") {
-      message = "O navegador bloqueou a janela de login. Libere os pop-ups deste site e tente novamente.";
-    } else if (error?.message) {
-      message = error.message;
+    if (isRegister) {
+      await EscudoAuth.registerWithPassword({
+        username,
+        password,
+        displayName,
+        role
+      });
+    } else {
+      await EscudoAuth.loginWithPassword({
+        username,
+        password,
+        role
+      });
     }
-    showAuthGate(true, message);
+    if (passwordInput) passwordInput.value = "";
+  } catch (error) {
+    showAuthGate(true, error?.message || "Não foi possível autenticar. Tente novamente.");
   } finally {
-    if (loginBtn) {
-      loginBtn.disabled = false;
-      selectLoginRole(state.authSelectedRole || "mestre");
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      updateAuthSubmitLabel();
     }
   }
 }
@@ -1075,6 +1139,8 @@ function handleUnauthorizedSession(message = "") {
 
 async function logoutPortal() {
   await EscudoAuth.signOutUser();
+  if ($("authPasswordInput")) $("authPasswordInput").value = "";
+  if ($("authDisplayNameInput")) $("authDisplayNameInput").value = "";
   resetClientDataOnSignOut();
   renderAll();
   showAuthGate(true, "");
@@ -1083,7 +1149,7 @@ async function logoutPortal() {
 async function switchActiveAccountRole() {
   if (!state.authUser) return;
   const nextRole = state.authUser.role === "mestre" ? "player" : "mestre";
-  const res = await api("/api/auth/session", "POST", { role: nextRole });
+  const res = await EscudoAuth.switchRole(nextRole);
   state.authUser = res.user;
   state.viewAsPlayer = nextRole === "player";
   await loadAllData();
@@ -1194,6 +1260,7 @@ $("newSceneBtn").onclick = createScene;
 $("toggleDiceBtn").onclick = toggleDiceSidebar;
 
 function initAuthPortal() {
+  setAuthMode(state.authMode || "login");
   selectLoginRole(state.authSelectedRole || "mestre");
   if (typeof EscudoAuth === "undefined") {
     showAuthGate(true, "Serviço de autenticação não carregado.");
@@ -1201,9 +1268,9 @@ function initAuthPortal() {
   }
 
   let syncGeneration = 0;
-  EscudoAuth.onAuthChange(async (firebaseUser, token) => {
+  EscudoAuth.onAuthChange(async (authUser, token) => {
     const gen = ++syncGeneration;
-    if (!firebaseUser || !token) {
+    if (!authUser || !token) {
       resetClientDataOnSignOut();
       state.authReady = true;
       renderAll();
@@ -1212,14 +1279,7 @@ function initAuthPortal() {
     }
 
     try {
-      const pendingRole = EscudoAuth.getPendingRole();
-      let sessionRes;
-      if (pendingRole) {
-        sessionRes = await api("/api/auth/session", "POST", { role: pendingRole });
-        EscudoAuth.clearPendingRole();
-      } else {
-        sessionRes = await api("/api/auth/me");
-      }
+      const sessionRes = await api("/api/auth/me");
       if (gen !== syncGeneration) return;
       state.authUser = sessionRes.user;
       state.authReady = true;

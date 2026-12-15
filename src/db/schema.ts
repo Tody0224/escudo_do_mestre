@@ -20,7 +20,9 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
 export const users = pgTable('users', {
   id: serial('id').primaryKey(),
   uid: text('uid').notNull().unique(),
+  username: text('username').unique(),
   email: text('email').notNull(),
+  passwordHash: text('password_hash').notNull().default(''),
   displayName: text('display_name').notNull().default(''),
   role: text('role').notNull().default('mestre'), // 'mestre' | 'player'
   createdAt: timestamp('created_at').defaultNow().notNull(),

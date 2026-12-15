@@ -30,7 +30,7 @@
       </div>
 
       <p class="auth-gate-lead">
-        Escolha como deseja acessar o servidor da campanha. O acesso como Mestre libera o controle completo; o acesso como Jogador exibe apenas pistas descobertas, fichas atribuídas e o tabuleiro da equipe.
+        Escolha seu perfil e acesse com usuário e senha. O acesso como Mestre libera o controle completo; o acesso como Jogador exibe apenas pistas descobertas, fichas atribuídas e o tabuleiro da equipe.
       </p>
 
       <div class="auth-role-grid" role="radiogroup" aria-label="Tipo de acesso">
@@ -42,7 +42,7 @@
           onclick="selectLoginRole('mestre')"
         >
           <span class="auth-role-kicker mono">ACESSO DO NARRADOR</span>
-          <strong>Entrar como Mestre</strong>
+          <strong>Mestre</strong>
           <small>Crie campanhas, gerencie cenas, anotações secretas, combate, NPCs e gere códigos de convite.</small>
         </button>
 
@@ -54,16 +54,76 @@
           onclick="selectLoginRole('player')"
         >
           <span class="auth-role-kicker mono">ACESSO DA EQUIPE</span>
-          <strong>Entrar como Jogador</strong>
+          <strong>Jogador</strong>
           <small>Entre por código de convite, edite sua ficha de agente, mova seu token e acompanhe as pistas reveladas.</small>
         </button>
       </div>
 
-      <div id="authGateError" class="auth-error-banner hidden" role="alert"></div>
+      <div class="auth-mode-tabs" role="tablist" aria-label="Modo de autenticação">
+        <button
+          id="authModeLoginBtn"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          class="auth-mode-tab active"
+          onclick="setAuthMode('login')"
+        >
+          Entrar
+        </button>
+        <button
+          id="authModeRegisterBtn"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          class="auth-mode-tab"
+          onclick="setAuthMode('register')"
+        >
+          Criar conta
+        </button>
+      </div>
 
-      <button id="googleLoginBtn" type="button" class="primary auth-google-btn" onclick="triggerGoogleLogin()">
-        Continuar com Google como Mestre
-      </button>
+      <form id="authPortalForm" class="auth-form-grid" onsubmit="submitAuthForm(event)" novalidate>
+        <div class="auth-field">
+          <label for="authUsernameInput">Usuário</label>
+          <input
+            id="authUsernameInput"
+            type="text"
+            autocomplete="username"
+            placeholder="ex: verissimo"
+            maxlength="32"
+            required
+          />
+        </div>
+
+        <div id="authDisplayNameField" class="auth-field hidden">
+          <label for="authDisplayNameInput">Nome exibido (opcional)</label>
+          <input
+            id="authDisplayNameInput"
+            type="text"
+            autocomplete="name"
+            placeholder="Como aparece na mesa"
+            maxlength="64"
+          />
+        </div>
+
+        <div class="auth-field">
+          <label for="authPasswordInput">Senha</label>
+          <input
+            id="authPasswordInput"
+            type="password"
+            autocomplete="current-password"
+            placeholder="Mínimo de 6 caracteres"
+            maxlength="128"
+            required
+          />
+        </div>
+
+        <div id="authGateError" class="auth-error-banner hidden" role="alert"></div>
+
+        <button id="authSubmitBtn" type="submit" class="primary auth-submit-btn">
+          Entrar como Mestre
+        </button>
+      </form>
     </div>
   </div>
 

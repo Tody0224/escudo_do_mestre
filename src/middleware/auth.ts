@@ -1,23 +1,18 @@
 import type { Request, Response, NextFunction } from 'express';
-import type { DecodedIdToken } from 'firebase-admin/auth';
-import { adminAuth } from '../lib/firebase-admin.ts';
-import { upsertUser, type DbUser } from '../db/users.ts';
+import { findUserById, type DbUser } from '../db/users.ts';
+import { verifySessionToken, type SessionPayload } from '../lib/password-auth.ts';
 
 export interface AuthRequest extends Request {
-  firebaseUser?: DecodedIdToken;
+  sessionPayload?: SessionPayload;
   dbUser?: DbUser;
 }
 
-export type VerifyTokenFn = (token: string) => Promise<DecodedIdToken>;
-export type UpsertUserFn = (
-  uid: string,
-  email: string,
-  displayName?: string,
-) => Promise<DbUser>;
+export type VerifyTokenFn = (token: string) => Promise<SessionPayload> | SessionPayload;
+export type LoadUserFn = (userId: number) => Promise<DbUser | null>;
 
 export function createRequireAuth(
-  verifyToken: VerifyTokenFn = (token) => adminAuth.verifyIdToken(token),
-  syncUser: UpsertUserFn = (uid, email, displayName) => upsertUser(uid, email, displayName),
+  verifyToken: VerifyTokenFn = (token) => verifySessionToken(token),
+  loadUser: LoadUserFn = (userId) => findUserById(userId),
 ) {
   return function requireAuth(options: { allowQueryToken?: boolean } = {}) {
     return async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
@@ -40,18 +35,16 @@ export function createRequireAuth(
 
       try {
         const decoded = await verifyToken(token);
-        const email = String(decoded.email || '').trim();
-        if (!email) {
-          res.status(401).json({ error: 'Conta sem e-mail verificado não autorizada.' });
+        const dbUser = await loadUser(decoded.userId);
+        if (!dbUser) {
+          res.status(401).json({ error: 'Conta não encontrada. Faça login novamente.' });
           return;
         }
-        const displayName = String(decoded.name || email.split('@')[0] || '');
-        const dbUser = await syncUser(decoded.uid, email, displayName);
-        req.firebaseUser = decoded;
+        req.sessionPayload = decoded;
         req.dbUser = dbUser;
         next();
       } catch (error) {
-        console.error('Error verifying Firebase ID token or syncing user:', error);
+        console.error('Error verifying session token:', error);
         res.status(401).json({ error: 'Sessão inválida ou expirada. Faça login novamente.' });
       }
     };

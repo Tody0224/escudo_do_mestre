@@ -142,13 +142,13 @@ function renderSingleAgentSheet(agent, idx) {
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           ${!playerView ? `
             <div class="sheet-player-assign-bar">
-              <label for="agentPlayerEmail_${agent.id}" style="margin:0; font-size:11px;">Jogador:</label>
+              <label for="agentPlayerEmail_${agent.id}" style="margin:0; font-size:11px;">Usuário do jogador:</label>
               <input
                 id="agentPlayerEmail_${agent.id}"
-                type="email"
+                type="text"
                 value="${esc(agent.player_email || "")}"
-                placeholder="email@jogador.com"
-                title="E-mail da conta Google do jogador autorizado a editar esta ficha"
+                placeholder="ex: jogador1"
+                title="Nome de usuário do jogador autorizado a editar esta ficha"
                 onchange="saveAgentPlayerEmail(${agent.id}, this.value)"
               />
             </div>

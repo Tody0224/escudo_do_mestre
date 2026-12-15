@@ -391,10 +391,12 @@ function isUserAssignedToAgent(agent: typeof agents.$inferSelect, user: DbUser):
   if (agent.playerUserId !== null && agent.playerUserId === user.id) {
     return true;
   }
-  if (agent.playerEmail && agent.playerEmail.trim().toLowerCase() === user.email.toLowerCase()) {
-    return true;
-  }
-  return false;
+  const assigned = agent.playerEmail?.trim().toLowerCase() || '';
+  if (!assigned) return false;
+  const identifiers = [user.username, user.email]
+    .map((v) => String(v || '').trim().toLowerCase())
+    .filter(Boolean);
+  return identifiers.includes(assigned);
 }
 
 export async function fetchAllDataForUser(user: DbUser, viewAs?: PortalRole) {
@@ -753,16 +755,21 @@ export async function joinCampaignByInviteCode(rawCode: unknown, user: DbUser) {
         });
     }
 
-    // Link any pre-assigned agent sheets matching the user's email
-    await db
-      .update(agents)
-      .set({ playerUserId: user.id })
-      .where(
-        and(
-          eq(agents.campaignId, campaign.id),
-          sql`lower(${agents.playerEmail}) = ${user.email.toLowerCase()}`,
-        ),
-      );
+    // Link any pre-assigned agent sheets matching the user's username or email
+    const identifiers = Array.from(
+      new Set([user.username, user.email].map((v) => String(v || '').trim().toLowerCase()).filter(Boolean)),
+    );
+    if (identifiers.length > 0) {
+      await db
+        .update(agents)
+        .set({ playerUserId: user.id })
+        .where(
+          and(
+            eq(agents.campaignId, campaign.id),
+            inArray(sql`lower(${agents.playerEmail})`, identifiers),
+          ),
+        );
+    }
 
     return {
       status: 200,
@@ -2238,7 +2245,7 @@ export async function handlePut(routePath: string, body: unknown, user: DbUser) 
         throw new HttpError(403, 'Você só pode editar a sua própria ficha de agente.');
       }
       if (!isOwner && updates.player_email !== undefined) {
-        throw new HttpError(403, 'Apenas o Mestre pode atribuir o e-mail de jogador desta ficha.');
+        throw new HttpError(403, 'Apenas o Mestre pode atribuir o jogador desta ficha.');
       }
       if (updates.campaign_id !== undefined && normalizeId(updates.campaign_id, 'Campanha') !== existing.campaignId) {
         throw new HttpError(400, 'Não é permitido mover fichas entre campanhas.');

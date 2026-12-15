@@ -31,7 +31,7 @@ function renderAccountStrip() {
     return;
   }
 
-  if (nameEl) nameEl.textContent = user.displayName || user.email;
+  if (nameEl) nameEl.textContent = user.displayName || user.username || user.email;
   if (badgeEl) {
     const isPlayer = isPlayerView();
     const label = user.role === "mestre" && state.viewAsPlayer

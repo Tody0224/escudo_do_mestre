@@ -13,7 +13,22 @@ import {
   storeCampaignSound,
   storeSceneVideo,
 } from './db/repository.ts';
-import { updateUserRole, type DbUser, type PortalRole } from './db/users.ts';
+import {
+  createUserWithPassword,
+  findUserAuthByUsername,
+  updateUserRole,
+  type DbUser,
+  type PortalRole,
+  type UserWithPassword,
+} from './db/users.ts';
+import {
+  hashPassword,
+  normalizeDisplayName,
+  normalizeUsername,
+  signSessionToken,
+  validatePassword,
+  verifyPassword,
+} from './lib/password-auth.ts';
 import { requireAuth as defaultRequireAuth, type AuthRequest } from './middleware/auth.ts';
 import { HttpError, MAX_STREAMED_VIDEO_BYTES } from './validation.ts';
 
@@ -34,6 +49,13 @@ export interface ApiDependencies {
     res: Response,
     next: NextFunction,
   ) => Promise<void> | void;
+  findUserAuthByUsername: (username: string) => Promise<UserWithPassword | null>;
+  createUserWithPassword: (input: {
+    username: string;
+    passwordHash: string;
+    displayName: string;
+    role: PortalRole;
+  }) => Promise<DbUser>;
   updateUserRole: (userId: number, role: PortalRole) => Promise<DbUser>;
   fetchAllDataForUser: (user: DbUser, viewAs?: PortalRole) => Promise<unknown>;
   joinCampaignByInviteCode: (rawCode: unknown, user: DbUser) => Promise<ApiResult>;
@@ -67,6 +89,8 @@ export interface ApiDependencies {
 
 const DEFAULT_DEPS: ApiDependencies = {
   requireAuth: defaultRequireAuth,
+  findUserAuthByUsername,
+  createUserWithPassword,
   updateUserRole,
   fetchAllDataForUser,
   joinCampaignByInviteCode,
@@ -141,6 +165,13 @@ function readRawBody(req: Request, maxBytes = MAX_STREAMED_VIDEO_BYTES): Promise
   });
 }
 
+function parsePortalRole(rawRole: unknown): PortalRole | null {
+  if (rawRole === 'mestre' || rawRole === 'player') {
+    return rawRole;
+  }
+  return null;
+}
+
 export function createApiRouter(overrides: Partial<ApiDependencies> = {}) {
   const deps: ApiDependencies = { ...DEFAULT_DEPS, ...overrides };
   const router = express.Router();
@@ -197,6 +228,76 @@ export function createApiRouter(overrides: Partial<ApiDependencies> = {}) {
     };
   }
 
+  // Public authentication endpoints (username + password)
+  router.post(
+    '/auth/register',
+    requireJsonBody,
+    wrap(async (req) => {
+      const body = req.body as Record<string, unknown>;
+      const username = normalizeUsername(body.username);
+      const password = validatePassword(body.password);
+      const displayName = normalizeDisplayName(body.display_name ?? body.displayName, username);
+      const role: PortalRole = parsePortalRole(body.role) ?? 'mestre';
+
+      const existing = await deps.findUserAuthByUsername(username);
+      if (existing) {
+        throw new HttpError(409, 'Este nome de usuário já está em uso.');
+      }
+
+      const passwordHash = await hashPassword(password);
+      const user = await deps.createUserWithPassword({
+        username,
+        passwordHash,
+        displayName,
+        role,
+      });
+      const token = signSessionToken({
+        userId: user.id,
+        username: user.username,
+        role: user.role,
+      });
+
+      return { status: 201, data: { user, token } };
+    }),
+  );
+
+  router.post(
+    '/auth/login',
+    requireJsonBody,
+    wrap(async (req) => {
+      const body = req.body as Record<string, unknown>;
+      const rawUsername = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
+      const rawPassword = typeof body.password === 'string' ? body.password : '';
+      if (!rawUsername || !rawPassword) {
+        throw new HttpError(400, 'Informe usuário e senha.');
+      }
+
+      const found = await deps.findUserAuthByUsername(rawUsername);
+      if (!found || !(await verifyPassword(rawPassword, found.passwordHash))) {
+        throw new HttpError(401, 'Usuário ou senha inválidos.');
+      }
+
+      const requestedRole = parsePortalRole(body.role);
+      const user =
+        requestedRole && requestedRole !== found.user.role
+          ? await deps.updateUserRole(found.user.id, requestedRole)
+          : found.user;
+
+      const token = signSessionToken({
+        userId: user.id,
+        username: user.username,
+        role: user.role,
+      });
+
+      return { status: 200, data: { user, token } };
+    }),
+  );
+
+  router.post(
+    '/auth/logout',
+    wrap(() => ({ status: 200, data: { ok: true } })),
+  );
+
   // Authenticated streaming routes (supports ?token= for <video> and Audio() elements)
   router.get(
     '/scene_media/:id/video',
@@ -232,11 +333,17 @@ export function createApiRouter(overrides: Partial<ApiDependencies> = {}) {
     requireJsonBody,
     wrap(async (req) => {
       const rawRole = (req.body as Record<string, unknown>).role;
-      if (rawRole !== 'mestre' && rawRole !== 'player') {
+      const role = parsePortalRole(rawRole);
+      if (!role) {
         throw new HttpError(400, 'Escolha um perfil válido: mestre ou player.');
       }
-      const user = await deps.updateUserRole(req.dbUser!.id, rawRole);
-      return { status: 200, data: { user } };
+      const user = await deps.updateUserRole(req.dbUser!.id, role);
+      const token = signSessionToken({
+        userId: user.id,
+        username: user.username,
+        role: user.role,
+      });
+      return { status: 200, data: { user, token } };
     }),
   );
 

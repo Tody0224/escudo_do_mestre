@@ -1,23 +1,23 @@
 # Escudo do Mestre
 
-Aplicação web em Node.js + TypeScript + Express + PostgreSQL (Drizzle ORM) com autenticação Firebase (Mestre e Jogador) para gerenciar campanhas de RPG de mesa, cenas, etapas, pontos de interesse, fichas, combate e tabuleiro interativo.
+Aplicação web em Node.js + TypeScript + Express + PostgreSQL (Drizzle ORM) com autenticação por **usuário e senha** (Mestre e Jogador) para gerenciar campanhas de RPG de mesa, cenas, etapas, pontos de interesse, fichas, combate e tabuleiro interativo.
 
 ## Perfis de acesso (Mestre e Jogador)
 
 - **Mestre**: cria e gerencia campanhas, gera/rotaciona códigos de convite, edita cenas, etapas, anotações secretas, testes (DTs e resultados), itens, NPCs, rastreador de combate e tabuleiro completo. Também pode alternar para **Visão Jogador** sem perder a conta.
-- **Jogador**: entra em campanhas usando o código de convite compartilhado pelo Mestre, visualiza apenas conteúdo revelado, edita somente sua própria ficha de agente (atribuída por e-mail pelo Mestre) e movimenta apenas o token do seu agente quando destravado.
+- **Jogador**: cria conta ou entra com usuário e senha, ingressa em campanhas usando o código de convite compartilhado pelo Mestre, visualiza apenas conteúdo revelado, edita somente sua própria ficha de agente (atribuída pelo nome de usuário) e movimenta apenas o token do seu agente quando destravado.
 
 ## Requisitos
 
 - Node.js 20 ou superior
 - Banco de dados PostgreSQL (Neon Console em produção/Render ou Cloud SQL no ambiente AI Studio)
-- Projeto Firebase Authentication configurado com login Google (`firebase-applet-config.json`)
 
 ## Configuração de ambiente (Render + Neon Console)
 
 No Neon Console, copie a string de conexão PostgreSQL do seu projeto e configure a variável de ambiente no Render (ou em `.env` localmente):
 
 - `DATABASE_URL`: string completa do Neon (ex.: `postgresql://usuario:senha@ep-xxxxxx.us-east-2.aws.neon.tech/neondb?sslmode=require`)
+- `SESSION_SECRET`: segredo aleatório para assinatura dos tokens de sessão em produção *(recomendado no Render)*
 - `PORT`: `3000` *(opcional; o Render define automaticamente)*
 
 ## Publicação do schema e execução
@@ -34,7 +34,7 @@ No Neon Console, copie a string de conexão PostgreSQL do seu projeto e configur
    npm run db:push
    ```
 
-3. Compile o bundle de autenticação e valide os tipos TypeScript:
+3. Compile o bundle do cliente e valide os tipos TypeScript:
 
    ```bash
    npm run build
@@ -49,8 +49,7 @@ No Neon Console, copie a string de conexão PostgreSQL do seu projeto e configur
 Para publicar no **Render** (Web Service):
 - **Build Command**: `npm install && npm run build && npm run db:push` *(ou `npm install && npm run build` após criar o schema pela primeira vez)*
 - **Start Command**: `npm start`
-- **Environment Variable**: `DATABASE_URL` com a string de conexão do Neon
-- **Authorized Domains no Firebase Console**: adicione o domínio `.onrender.com` do serviço no Firebase Authentication → Settings → Authorized domains para habilitar o login Google em produção.
+- **Environment Variables**: `DATABASE_URL` (string do Neon) e `SESSION_SECRET` (chave aleatória forte)
 
 ## Testes
 
@@ -61,14 +60,14 @@ npm test
 ## Estrutura do projeto
 
 ```text
-├── server.ts                 # Servidor Express e entrega estática segura (web/)
+├── server.ts                  # Servidor Express e entrega estática segura (web/)
 ├── src/
-│   ├── client/auth.ts        # Cliente Firebase Auth empacotado para web/js/auth.js
-│   ├── db/                   # Conexão PostgreSQL, schema Drizzle e repositório
-│   ├── lib/firebase-admin.ts # Verificação server-side de ID tokens Firebase
-│   ├── middleware/auth.ts    # Autenticação obrigatória nas rotas /api/*
-│   ├── routes.ts             # Rotas HTTP, streaming de mídia e despacho CRUD
-│   └── validation.ts         # Validação estrita de payloads, coordenadas e mídias
-├── web/                      # Interface HTML, CSS e JavaScript
-└── tests/                    # Testes automatizados do backend e do tabuleiro
+│   ├── client/auth.ts         # Cliente de autenticação usuário/senha empacotado para web/js/auth.js
+│   ├── db/                    # Conexão PostgreSQL, schema Drizzle e repositório
+│   ├── lib/password-auth.ts   # Hashing de senha (scrypt) e assinatura de sessão (HMAC-SHA256)
+│   ├── middleware/auth.ts     # Autenticação obrigatória nas rotas /api/*
+│   ├── routes.ts              # Rotas de login/cadastro, streaming de mídia e despacho CRUD
+│   └── validation.ts          # Validação estrita de payloads, coordenadas e mídias
+├── web/                       # Interface HTML, CSS e JavaScript
+└── tests/                     # Testes automatizados do backend e do tabuleiro
 ```

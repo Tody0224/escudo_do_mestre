@@ -3,9 +3,17 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import type { NextFunction, Response } from 'express';
 import { createApp } from '../server.ts';
+import {
+  hashPassword,
+  normalizeUsername,
+  signSessionToken,
+  validatePassword,
+  verifyPassword,
+  verifySessionToken,
+} from '../src/lib/password-auth.ts';
 import { createRequireAuth, type AuthRequest } from '../src/middleware/auth.ts';
 import type { ApiDependencies } from '../src/routes.ts';
-import type { DbUser, PortalRole } from '../src/db/users.ts';
+import type { DbUser, PortalRole, UserWithPassword } from '../src/db/users.ts';
 import {
   HttpError,
   normalizeBoardOffset,
@@ -77,35 +85,72 @@ function request(
   });
 }
 
-function makeFakeDeps(usersByToken: Record<string, DbUser>, overrides: Partial<ApiDependencies> = {}): Partial<ApiDependencies> {
+function makeFakeDeps(
+  usersByToken: Record<string, DbUser>,
+  overrides: Partial<ApiDependencies> = {},
+): Partial<ApiDependencies> {
+  const storedUsers = new Map<string, UserWithPassword>();
+  let nextUserId = 100;
+
   const requireAuth = createRequireAuth(
     async (token) => {
       const u = usersByToken[token];
-      if (!u) {
-        throw new Error('Invalid token');
+      if (u) {
+        return {
+          sub: String(u.id),
+          userId: u.id,
+          username: u.username,
+          role: u.role,
+          iat: 0,
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        };
       }
-      return {
-        uid: u.uid,
-        email: u.email,
-        name: u.displayName,
-      } as never;
+      return verifySessionToken(token);
     },
-    async (uid) => {
-      const found = Object.values(usersByToken).find((u) => u.uid === uid);
-      if (!found) {
-        throw new Error('User not found');
+    async (userId) => {
+      const tokenUser = Object.values(usersByToken).find((u) => u.id === userId);
+      if (tokenUser) return { ...tokenUser };
+      for (const entry of storedUsers.values()) {
+        if (entry.user.id === userId) return { ...entry.user };
       }
-      return { ...found };
+      return null;
     },
   );
 
   return {
     requireAuth,
+    findUserAuthByUsername: async (username) => {
+      return storedUsers.get(username.trim().toLowerCase()) || null;
+    },
+    createUserWithPassword: async (input) => {
+      const clean = input.username.trim().toLowerCase();
+      if (storedUsers.has(clean)) {
+        throw new HttpError(409, 'Este nome de usuário já está em uso.');
+      }
+      const user: DbUser = {
+        id: nextUserId++,
+        uid: `local:${clean}`,
+        username: clean,
+        email: clean,
+        displayName: input.displayName || clean,
+        role: input.role,
+      };
+      storedUsers.set(clean, { user, passwordHash: input.passwordHash });
+      return { ...user };
+    },
     updateUserRole: async (userId, role) => {
       const found = Object.values(usersByToken).find((u) => u.id === userId);
-      if (!found) throw new HttpError(404, 'Usuário não encontrado.');
-      found.role = role;
-      return { ...found };
+      if (found) {
+        found.role = role;
+        return { ...found };
+      }
+      for (const entry of storedUsers.values()) {
+        if (entry.user.id === userId) {
+          entry.user.role = role;
+          return { ...entry.user };
+        }
+      }
+      throw new HttpError(404, 'Usuário não encontrado.');
     },
     fetchAllDataForUser: async (user, viewAs) => ({
       user,
@@ -153,25 +198,167 @@ function makeFakeDeps(usersByToken: Record<string, DbUser>, overrides: Partial<A
   };
 }
 
+test('password hashing, username normalization, and HMAC session tokens validate strictly', async () => {
+  assert.equal(normalizeUsername('  Mestre.Ordem_1 '), 'mestre.ordem_1');
+  assert.throws(() => normalizeUsername('ab'), HttpError);
+  assert.throws(() => normalizeUsername('user com espaco'), HttpError);
+
+  assert.equal(validatePassword('segredo123'), 'segredo123');
+  assert.throws(() => validatePassword('12345'), HttpError);
+  assert.throws(() => validatePassword('   '), HttpError);
+
+  const hash = await hashPassword('SenhaForte99!');
+  assert.ok(hash.includes(':'));
+  assert.equal(await verifyPassword('SenhaForte99!', hash), true);
+  assert.equal(await verifyPassword('OutraSenha', hash), false);
+  assert.equal(await verifyPassword('SenhaForte99!', 'malformed'), false);
+
+  const token = signSessionToken({ userId: 42, username: 'verissimo', role: 'mestre' });
+  const payload = verifySessionToken(token);
+  assert.equal(payload.userId, 42);
+  assert.equal(payload.username, 'verissimo');
+  assert.equal(payload.role, 'mestre');
+
+  const tampered = `${token.slice(0, -2)}aa`;
+  assert.throws(() => verifySessionToken(tampered));
+
+  const expired = signSessionToken({ userId: 42, username: 'verissimo', role: 'mestre' }, -10);
+  assert.throws(() => verifySessionToken(expired));
+});
+
+test('register and login routes issue signed Bearer tokens without leaking password hashes', async () => {
+  const app = createApp(makeFakeDeps({}));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+
+  try {
+    // 1. Validation rejects short passwords and invalid usernames
+    const badUser = await request(
+      server,
+      'POST',
+      '/api/auth/register',
+      JSON.stringify({ username: 'a', password: 'password123', role: 'mestre' }),
+      { 'Content-Type': 'application/json' },
+    );
+    assert.equal(badUser.status, 400);
+
+    const badPass = await request(
+      server,
+      'POST',
+      '/api/auth/register',
+      JSON.stringify({ username: 'verissimo', password: '123', role: 'mestre' }),
+      { 'Content-Type': 'application/json' },
+    );
+    assert.equal(badPass.status, 400);
+
+    // 2. Register new player account
+    const regRes = await request(
+      server,
+      'POST',
+      '/api/auth/register',
+      JSON.stringify({
+        username: 'Arthur.Cervero',
+        password: 'senhasegura',
+        display_name: 'Arthur',
+        role: 'player',
+      }),
+      { 'Content-Type': 'application/json' },
+    );
+    assert.equal(regRes.status, 201);
+    const regUser = regRes.json?.user as Record<string, unknown>;
+    const regToken = String(regRes.json?.token || '');
+    assert.equal(regUser.username, 'arthur.cervero');
+    assert.equal(regUser.displayName, 'Arthur');
+    assert.equal(regUser.role, 'player');
+    assert.equal('passwordHash' in regUser, false);
+    assert.equal('password_hash' in regUser, false);
+    assert.ok(regToken.length > 20);
+
+    // 3. Duplicate username rejected with 409
+    const dupRes = await request(
+      server,
+      'POST',
+      '/api/auth/register',
+      JSON.stringify({ username: 'arthur.cervero', password: 'senhasegura', role: 'mestre' }),
+      { 'Content-Type': 'application/json' },
+    );
+    assert.equal(dupRes.status, 409);
+
+    // 4. Wrong password and unknown user both return 401
+    const wrongPass = await request(
+      server,
+      'POST',
+      '/api/auth/login',
+      JSON.stringify({ username: 'arthur.cervero', password: 'errada' }),
+      { 'Content-Type': 'application/json' },
+    );
+    assert.equal(wrongPass.status, 401);
+
+    const unknownUser = await request(
+      server,
+      'POST',
+      '/api/auth/login',
+      JSON.stringify({ username: 'desconhecido', password: 'senhasegura' }),
+      { 'Content-Type': 'application/json' },
+    );
+    assert.equal(unknownUser.status, 401);
+
+    // 5. Valid login works and returns a token usable against /api/auth/me
+    const loginRes = await request(
+      server,
+      'POST',
+      '/api/auth/login',
+      JSON.stringify({ username: 'arthur.cervero', password: 'senhasegura', role: 'mestre' }),
+      { 'Content-Type': 'application/json' },
+    );
+    assert.equal(loginRes.status, 200);
+    const loginToken = String(loginRes.json?.token || '');
+    assert.equal((loginRes.json?.user as DbUser).role, 'mestre');
+
+    const meRes = await request(server, 'GET', '/api/auth/me', null, {
+      Authorization: `Bearer ${loginToken}`,
+    });
+    assert.equal(meRes.status, 200);
+    assert.equal((meRes.json?.user as DbUser).username, 'arthur.cervero');
+  } finally {
+    server.close();
+  }
+});
+
 test('requireAuth rejects missing tokens, enforces allowQueryToken strictly, and verifies Bearer tokens', async () => {
   const mestre: DbUser = {
     id: 1,
-    uid: 'uid-mestre',
-    email: 'mestre@example.com',
+    uid: 'local:mestre',
+    username: 'mestre',
+    email: 'mestre',
     displayName: 'Mestre',
     role: 'mestre',
   };
   const customAuth = createRequireAuth(
     async (token) => {
       if (token === 'valid') {
-        return { uid: 'uid-mestre', email: 'mestre@example.com', name: 'Mestre' } as never;
+        return {
+          sub: '1',
+          userId: 1,
+          username: 'mestre',
+          role: 'mestre',
+          iat: 0,
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        };
       }
-      if (token === 'no-email') {
-        return { uid: 'uid-no-email', email: '', name: 'SemEmail' } as never;
+      if (token === 'deleted-user') {
+        return {
+          sub: '999',
+          userId: 999,
+          username: 'fantasma',
+          role: 'mestre',
+          iat: 0,
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        };
       }
       throw new Error('Bad token');
     },
-    async () => mestre,
+    async (userId) => (userId === 1 ? mestre : null),
   );
 
   const runMiddleware = (
@@ -232,15 +419,15 @@ test('requireAuth rejects missing tokens, enforces allowQueryToken strictly, and
     query: { token: 'valid' },
   });
   assert.equal(queryAllowed.nextCalled, true);
-  assert.equal(queryAllowed.dbUser?.uid, 'uid-mestre');
+  assert.equal(queryAllowed.dbUser?.username, 'mestre');
 
-  // 5. Missing email rejected
-  const noEmail = await runMiddleware(customAuth({ allowQueryToken: false }), {
+  // 5. Token for nonexistent user rejected
+  const deletedUserRes = await runMiddleware(customAuth({ allowQueryToken: false }), {
     method: 'GET',
-    headers: { authorization: 'Bearer no-email' },
+    headers: { authorization: 'Bearer deleted-user' },
     query: {},
   });
-  assert.equal(noEmail.status, 401);
+  assert.equal(deletedUserRes.status, 401);
 
   // 6. Invalid Bearer rejected
   const badBearer = await runMiddleware(customAuth({ allowQueryToken: false }), {
@@ -254,15 +441,17 @@ test('requireAuth rejects missing tokens, enforces allowQueryToken strictly, and
 test('API enforces auth, session roles, viewAs isolation, and HTTP error mapping', async () => {
   const mestre: DbUser = {
     id: 1,
-    uid: 'uid-m',
-    email: 'mestre@ordem.test',
+    uid: 'local:mestre',
+    username: 'mestre',
+    email: 'mestre',
     displayName: 'Mestre',
     role: 'mestre',
   };
   const player: DbUser = {
     id: 2,
-    uid: 'uid-p',
-    email: 'player@ordem.test',
+    uid: 'local:jogador',
+    username: 'jogador',
+    email: 'jogador',
     displayName: 'Jogador',
     role: 'player',
   };
@@ -337,6 +526,7 @@ test('API enforces auth, session roles, viewAs isolation, and HTTP error mapping
     );
     assert.equal(switchRes.status, 200);
     assert.equal((switchRes.json?.user as DbUser)?.role, 'player');
+    assert.ok(typeof switchRes.json?.token === 'string' && switchRes.json.token.length > 10);
 
     // Player gets 403 on GM-only CRUD actions
     const forbiddenPost = await request(
@@ -395,7 +585,6 @@ test('static handler serves only web/ assets and hides server source, config, an
     for (const sensitive of [
       '/server.ts',
       '/package.json',
-      '/firebase-applet-config.json',
       '/.env.example',
       '/src/routes.ts',
       '/src/db/schema.ts',
